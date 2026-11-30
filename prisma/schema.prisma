@@ -40,6 +40,7 @@ model User {
   qevWaiversGranted   StudentBadge[]       @relation("BadgeQevWaiver")
   gradeOverridesGiven StudentBadge[]       @relation("BadgeGradeOverride")
   feedbackReminders   FeedbackReminder[]
+  supportTickets      SupportTicket[]
 
   @@map("Student")
 }
@@ -810,4 +811,57 @@ model SurveyResponse {
 enum SurveyContext {
   LESSON
   BADGE
+}
+
+// Support tickets from the in-app SubmitTicket form (/support). The row is the
+// record of the ticket; the GitHub issue gets a copy with no personal details
+// because the repo is public. Triage state lives on GitHub, not here.
+enum SupportCategory {
+  VISUAL
+  FUNCTIONAL
+  CRASH
+  UNSURE
+}
+
+enum SupportTicketStatus {
+  NEW // saved, GitHub not tried yet
+  ISSUE_CREATED
+  FAILED // GitHub call failed or no token is configured; see githubError
+}
+
+model SupportTicket {
+  id                      String                    @id @default(cuid())
+  userId                  String?
+  reporterEmail           String
+  reporterName            String?
+  category                SupportCategory
+  description             String
+  status                  SupportTicketStatus       @default(NEW)
+  githubIssueNumber       Int?
+  githubIssueNodeId       String?
+  githubIssueUrl          String?
+  githubError             String?
+  supportEmailStatus      EmailStatus?
+  confirmationEmailStatus EmailStatus?
+  createdAt               DateTime                  @default(now())
+  updatedAt               DateTime                  @updatedAt
+  user                    User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  attachments             SupportTicketAttachment[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+// File bytes live apart from SupportTicket so ticket queries never load them.
+model SupportTicketAttachment {
+  id        String        @id @default(cuid())
+  ticketId  String
+  fileName  String
+  mimeType  String
+  sizeBytes Int
+  data      Bytes
+  createdAt DateTime      @default(now())
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([ticketId])
 }
