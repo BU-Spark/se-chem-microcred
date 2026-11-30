@@ -88,3 +88,39 @@ export async function sendEmails(emails: OutgoingEmail[], idempotencyPrefix: str
   }
   return results;
 }
+
+export type EmailAttachment = {
+  filename: string;
+  content: Buffer;
+};
+
+// Sends one email, optionally with attachments and a Reply-To. Resend's batch
+// endpoint does not take attachments, so this goes through emails.send. Like
+// sendEmails it never throws and SKIPs when email is not configured.
+export async function sendEmail(
+  email: OutgoingEmail & { attachments?: EmailAttachment[]; replyTo?: string; from?: string },
+  idempotencyKey: string
+): Promise<EmailResult> {
+  const resend = getClient();
+  // A caller can send from its own address (support uses SUPPORT_EMAIL_FROM);
+  // everything else uses the app-wide EMAIL_FROM.
+  const from = email.from?.trim() || process.env.EMAIL_FROM;
+  if (!resend || !from) {
+    console.warn(`[email] RESEND_API_KEY or EMAIL_FROM not set; skipped ${idempotencyKey}.`);
+    return { status: 'SKIPPED', error: EMAIL_NOT_CONFIGURED };
+  }
+
+  try {
+    const response = await resend.emails.send({ ...email, from }, { idempotencyKey });
+    if (response.error) {
+      const error = describe(response.error);
+      console.error(`[email] ${idempotencyKey} failed:`, error);
+      return { status: 'FAILED', error };
+    }
+    return { status: 'SENT', id: response.data?.id ?? null };
+  } catch (error) {
+    const message = describe(error);
+    console.error(`[email] ${idempotencyKey} threw:`, message);
+    return { status: 'FAILED', error: message };
+  }
+}

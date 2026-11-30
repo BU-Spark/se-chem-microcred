@@ -1,11 +1,12 @@
 /** @jest-environment node */
 
 const mockBatchSend = jest.fn();
+const mockEmailSend = jest.fn();
 jest.mock('resend', () => ({
-  Resend: jest.fn().mockImplementation(() => ({ batch: { send: mockBatchSend } })),
+  Resend: jest.fn().mockImplementation(() => ({ batch: { send: mockBatchSend }, emails: { send: mockEmailSend } })),
 }));
 
-import { sendEmails } from './resend';
+import { sendEmail, sendEmails } from './resend';
 
 const email = (to: string) => ({ to, subject: 'S', html: '<p>B</p>', text: 'B' });
 
@@ -68,5 +69,38 @@ describe('sendEmails', () => {
     expect(mockBatchSend).toHaveBeenCalledTimes(2);
     expect(mockBatchSend.mock.calls[1][1]).toMatchObject({ idempotencyKey: 'p-1' });
     expect(results.filter((result) => result.status === 'SENT')).toHaveLength(150);
+  });
+});
+
+describe('sendEmail', () => {
+  it('sends from EMAIL_FROM by default', async () => {
+    mockEmailSend.mockResolvedValue({ data: { id: 'e-1' }, error: null });
+
+    expect(await sendEmail(email('a@bu.edu'), 'k-1')).toEqual({ status: 'SENT', id: 'e-1' });
+    expect(mockEmailSend).toHaveBeenCalledWith(
+      expect.objectContaining({ from: 'Chem Skills <noreply@example.edu>', to: 'a@bu.edu' }),
+      { idempotencyKey: 'k-1' }
+    );
+  });
+
+  it('uses the caller-supplied sender when given', async () => {
+    mockEmailSend.mockResolvedValue({ data: { id: 'e-2' }, error: null });
+
+    await sendEmail({ ...email('a@bu.edu'), from: 'Checkd Support <support@example.edu>' }, 'k-2');
+
+    expect(mockEmailSend.mock.calls[0][0].from).toBe('Checkd Support <support@example.edu>');
+  });
+
+  it('falls back to EMAIL_FROM when the supplied sender is blank', async () => {
+    mockEmailSend.mockResolvedValue({ data: { id: 'e-3' }, error: null });
+
+    await sendEmail({ ...email('a@bu.edu'), from: '  ' }, 'k-3');
+
+    expect(mockEmailSend.mock.calls[0][0].from).toBe('Chem Skills <noreply@example.edu>');
+  });
+
+  it('reports Resend errors instead of throwing', async () => {
+    mockEmailSend.mockResolvedValue({ data: null, error: { message: 'Domain not verified' } });
+    expect(await sendEmail(email('a@bu.edu'), 'k-4')).toEqual({ status: 'FAILED', error: 'Domain not verified' });
   });
 });

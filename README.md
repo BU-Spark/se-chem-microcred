@@ -83,6 +83,13 @@ SEEDED_DEMO_EMAIL="your-instructor-clerk-email@example.com"
 # student bypass the video requirement, so omit this outside local dev.
 # (Replaces NEXT_PUBLIC_CURRENT_ENVIRONMENT_DEV, still read as a fallback.)
 NEXT_PUBLIC_DEV_QEV_SKIP="true"
+
+# Support form (/support). All optional: without them tickets are still saved
+# to the database; see "Support tickets" below.
+SUPPORT_EMAIL="support-inbox@example.edu"     # inbox that gets every ticket + attachments
+SUPPORT_EMAIL_FROM="Checkd Support <support@your-domain>"  # sender for support emails; must be on a Resend-verified domain. Falls back to EMAIL_FROM
+GITHUB_SUPPORT_TOKEN="github_pat_..."         # fine-grained PAT, Issues: read & write on this repo only
+# GITHUB_SUPPORT_REPO="BU-Spark/se-chem-microcred"  # override the target repo (defaults to this one)
 ```
 
 Get Clerk keys by creating a project at https://clerk.com/ and copying the Publishable and Secret keys.
@@ -107,11 +114,11 @@ npm run db:seed        # runs prisma/seed.js -> prisma/seed-playtest.js (CHEM101
 
 The seed is **additive for users** and **scoped for course content**: it upserts three test users (stable ids, so Clerk links keep working), (re)builds the self-contained CHEM101 course with lessons/badges/checkpoints/surveys/progress, and removes the legacy PLAYTEST course if present. It's idempotent — safe to re-run to reset to the known starting state.
 
-| Role       | Email                                                              | Course access                         |
-| ---------- | ------------------------------------------------------------------ | ------------------------------------- |
-| Instructor | `SEEDED_DEMO_EMAIL`, or `instructor+clerk_test@gmail.com` if unset | owns CHEM101                          |
-| Student    | `student+clerk_test@bu.edu`                                        | enrolled as student                   |
-| Checker   | `checker+clerk_test@bu.edu`                                        | enrolled as active checker (CHECKER) |
+| Role       | Email                                                              | Course access                        |
+| ---------- | ------------------------------------------------------------------ | ------------------------------------ |
+| Instructor | `SEEDED_DEMO_EMAIL`, or `instructor+clerk_test@gmail.com` if unset | owns CHEM101                         |
+| Student    | `student+clerk_test@bu.edu`                                        | enrolled as student                  |
+| Checker    | `checker+clerk_test@bu.edu`                                        | enrolled as active checker (CHECKER) |
 
 There's also an additive single-user seed for quickly adding yourself without touching anything else:
 
@@ -177,6 +184,7 @@ Signed-out visitors see the marketing **splash** (`/splash`). Authenticated user
 ### Other
 
 - **Profile (`/profile`)** — Consolidated student controls: sensitive-field auto-hide with Clerk re-auth, demographics editor, language selector, course contacts, quick stats, and security actions. Also carries the analytics panel (progress tiles and badge summary, via `app/components/AnalyticsPanel`) that used to live on a standalone `/analytics` route.
+- **Support (`/support`)** — SubmitTicket form behind the sidebar's Support link (replaces the old Google Form). See [Support tickets](#support-tickets).
 - **Messages (`/messages`)** — Received and Sent tabs, both cross-course and role-agnostic, with a newest/oldest sort. Sent shows each message's read count over its student audience. The sidebar carries an unread badge.
 - **Report (`/report`)** — Reporting surface.
 - **Instructor QEV prototype (`/instructor/qev-demo`)** — Standalone cue-point authoring demo (predates the integrated in-lesson QEV player).
@@ -189,9 +197,22 @@ Route handlers live under `app/api/**`. Highlights:
 - **Courses:** `courses` (list/create), `courses/mine`, `courses/created`, `courses/enrolled`, `courses/checker`, `courses/join`, and per-course `courses/[courseId]` (detail, `duplicate`, `enrollments`, `students`, `badges`, `badges/import`).
 - **Badges & assessment:** `badges`, `badges/[badgeId]` (+ `assess`, `feedback`, `survey`), `badges/export/[id]`, `assessment-codes`, `attempts/[skillId]`.
 - **Lessons & progress:** `lessons/[lessonId]` (+ `start`, `grade`, `survey`), `checkpoints/[checkpointId]/attempt`, `checkpoint-snapshot`, `progress/[skillId]`.
-- **User:** `onboarding`, `profile/demographics`, `profile/display-name`, `profile/reverify`, `demo/student` (aggregate student graph), `messages`.
+- **User:** `onboarding`, `profile/demographics`, `profile/display-name`, `profile/reverify`, `demo/student` (aggregate student graph), `messages`, `support` (ticket submission).
 - **Media & infra:** `qr` (server-generated PNG, rate-limited), `uploads/file`, `uploads/video` (Mux — stubbed), `youtube-title`, `webhooks/clerk` (stubbed), `webhooks/mux` (stubbed), `health`.
 - **Shared libs (`lib/`):** `prisma.ts` (client singleton), `badgeProgress.ts`, `lessonGrading.ts`, `checkpointQuestions.ts`, `courseImage.ts`, `video.ts`, `requestOrigin.ts`; plus `app/api/courses/lib/ensure-user.ts` (`ensureCurrentUser()`).
+
+### Support tickets
+
+`POST /api/support` (multipart form: `category`, `description`, optional `page`, up to two `attachments`) does, in order:
+
+1. Saves a `SupportTicket` row (plus one `SupportTicketAttachment` row per file). This is the record; nothing after it can lose the ticket.
+2. Opens a GitHub issue in this repo with the labels `support`, `needs-triage`, `type:<visual|functional|crash|unsure>`, and `priority:high` for crashes.
+3. Emails the full ticket, with attachments, to `SUPPORT_EMAIL` (Reply-To is the student), and sends the student an automatic reply (Reply-To is `SUPPORT_EMAIL`). Both come from `SUPPORT_EMAIL_FROM`, kept separate from the notification sender `EMAIL_FROM` so students can tell them apart; if it is unset they fall back to `EMAIL_FROM`.
+4. Records the outcome on the row: `status` is `ISSUE_CREATED` (with `githubIssueNumber`/`githubIssueUrl`) or `FAILED` (with `githubError`), plus each email's status.
+
+**The repo is public**, so the issue never carries the reporter's name or email. Emails, BU IDs and phone numbers are scrubbed from the description, @-mentions are neutralized, and attachments stay in the inbox and database. The issue body ends with a hidden `<!-- support-ticket: <id> -->` marker linking it to its row.
+
+Triage happens on GitHub only; the database does not sync issue state back. Limits: 2 files of 2 MB each (PNG, JPG, GIF, WEBP, PDF, TXT/LOG), 5,000-character descriptions, and 5 tickets per user per hour.
 
 ## Testing & Quality
 

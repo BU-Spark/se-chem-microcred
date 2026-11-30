@@ -813,9 +813,7 @@ enum SurveyContext {
   BADGE
 }
 
-// Support tickets from the in-app SubmitTicket form (/support). The row is the
-// record of the ticket; the GitHub issue gets a copy with no personal details
-// because the repo is public. Triage state lives on GitHub, not here.
+
 enum SupportCategory {
   VISUAL
   FUNCTIONAL
