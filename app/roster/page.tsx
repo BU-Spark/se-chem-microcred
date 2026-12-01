@@ -8,13 +8,15 @@ import { resolveName } from '@/lib/text/name';
 import Sidebar, { SIDEBAR_NAV } from '@/app/components/Navigation/Sidebar';
 import BackButton from '@/app/components/BackButton/BackButton';
 import SectionChips from '@/app/components/SectionChips/SectionChips';
+import SortableHeader from '@/app/components/SortableHeader/SortableHeader';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import { useCourseRoster } from './hooks/useCourseRoster';
 import { useRosterLastActive } from './hooks/useRosterLastActive';
+import { useRosterBadgeSnapshot } from './hooks/useRosterBadgeSnapshot';
 import styles from './page.module.css';
 import { parseRosterCsv } from '@/lib/csv';
 import { uniqueSections } from '@/lib/sections';
-import { isInstructor } from '@/lib/roles';
+import { isChecker, isInstructor, isStaff } from '@/lib/roles';
 import { formatLastActive, hasLastActive } from '@/lib/time/lastActive';
 import {
   DEFAULT_ROSTER_SORT,
@@ -44,8 +46,8 @@ type RosterMemberRow = {
   externalId: string;
   sections: string[];
   sectionLabel: string;
-  // Issue #328: Clerk last-active time (ISO), null when none is recorded.
   lastActiveAt: string | null;
+  progressDone: number | null;
 };
 
 type RosterFilters = {
@@ -99,40 +101,6 @@ function FilterIcon() {
   );
 }
 
-// Issue #329: small stacked arrows; the current direction's arrow is highlighted.
-function SortArrows({ direction }: { direction: 'asc' | 'desc' | null }) {
-  return (
-    <svg className={styles.sortArrows} viewBox="0 0 8 12" width="8" height="12" aria-hidden="true">
-      <path d="M4 0 8 5H0z" data-active={direction === 'asc' || undefined} />
-      <path d="M4 12 0 7h8z" data-active={direction === 'desc' || undefined} />
-    </svg>
-  );
-}
-
-function SortableHeader({
-  label,
-  sortKey,
-  sort,
-  onSort,
-}: {
-  label: string;
-  sortKey: RosterSortKey;
-  sort: RosterSort;
-  onSort: (key: RosterSortKey) => void;
-}) {
-  const direction = sort.key === sortKey ? sort.direction : null;
-  const ariaSort = direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none';
-
-  return (
-    <th aria-sort={ariaSort}>
-      <button type="button" className={styles.sortButton} onClick={() => onSort(sortKey)}>
-        {label}
-        <SortArrows direction={direction} />
-      </button>
-    </th>
-  );
-}
-
 export default function StudentRosterPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -146,6 +114,7 @@ export default function StudentRosterPage() {
   const [appliedFilters, setAppliedFilters] = useState<RosterFilters>(EMPTY_FILTERS);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [sort, setSort] = useState<RosterSort>(DEFAULT_ROSTER_SORT);
+  const appliedCheckerSectionDefault = useRef(false);
 
   const courseId = searchParams.get('courseId');
   const rosterRole = resolveRosterRole(searchParams.get('role'));
@@ -206,13 +175,37 @@ export default function StudentRosterPage() {
   const canAddMembers = isInstructorFlag;
   const canManageSections = isInstructorFlag;
   const displayName = course?.createdBy?.name || '';
-  // Issue #328: last logon is instructor-only and shown on the student roster only.
   const showLastActive = isInstructorFlag && !isCheckerRoster;
   const {
     lastActiveById,
     isLoading: isLastActiveLoading,
     error: lastActiveError,
   } = useRosterLastActive(courseId, showLastActive);
+  // Staff see each student's badge progress; loaded per section, separately from the roster.
+  const showBadgeSnapshot = !isCheckerRoster && isStaff(data?.viewerRole);
+  const {
+    badgeCount,
+    completedByStudent,
+    isLoading: isSnapshotLoading,
+    error: snapshotError,
+  } = useRosterBadgeSnapshot(courseId, appliedFilters.section || null, showBadgeSnapshot);
+
+  // A checker arriving from "Students to assess" starts on their first section, so the
+  // first snapshot request is section-sized. Applied once; the chips switch freely after.
+  useEffect(() => {
+    if (appliedCheckerSectionDefault.current || !course || !isChecker(data?.viewerRole) || isCheckerRoster) return;
+    appliedCheckerSectionDefault.current = true;
+    if (!returnToCheckerView) return;
+    const viewerEmail = email?.trim().toLowerCase();
+    const ownSections = course.enrollments.find(
+      (enrollment) => enrollment.role === 'CHECKER' && enrollment.student.email?.trim().toLowerCase() === viewerEmail
+    )?.sections;
+    const firstSection = [...(ownSections ?? [])].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))[0];
+    if (firstSection) {
+      setAppliedFilters((current) => (current.section ? current : { ...current, section: firstSection }));
+      setDraftFilters((current) => (current.section ? current : { ...current, section: firstSection }));
+    }
+  }, [course, data?.viewerRole, email, isCheckerRoster, returnToCheckerView]);
 
   const pendingCheckers = useMemo(() => {
     if (!course || !isCheckerRoster || !isInstructorFlag) return [];
@@ -404,13 +397,15 @@ export default function StudentRosterPage() {
           sections: enrollment.sections,
           sectionLabel: enrollment.sections.join(', '),
           lastActiveAt: lastActiveById[enrollment.student.id] ?? null,
+          progressDone: completedByStudent ? (completedByStudent[enrollment.student.id] ?? 0) : null,
         };
       });
-  }, [course, rosterRole, lastActiveById]);
+  }, [course, rosterRole, lastActiveById, completedByStudent]);
 
-  // Issue #329: a sort on a column this roster doesn't show falls back to the default.
   const activeSort =
-    (sort.key === 'lastActive' && !showLastActive) || (sort.key === 'externalId' && isCheckerRoster)
+    (sort.key === 'lastActive' && !showLastActive) ||
+    (sort.key === 'externalId' && isCheckerRoster) ||
+    (sort.key === 'progress' && !showBadgeSnapshot)
       ? DEFAULT_ROSTER_SORT
       : sort;
   // Sort once here; the search/filter pass below keeps this order, so typing never re-sorts.
@@ -424,8 +419,21 @@ export default function StudentRosterPage() {
     return <span className={styles.mutedText}>{formatLastActive(null)}</span>;
   };
 
-  // The course's saved sections (kept even when nobody is left in one) plus any on enrollments.
-  // Reassignment is limited to these.
+  const renderProgress = (member: RosterMemberRow) => {
+    if (member.progressDone === null) {
+      if (isSnapshotLoading) return '…';
+      return '—';
+    }
+    return (
+      <span className={styles.progressCell}>
+        {member.progressDone}/{badgeCount}
+      </span>
+    );
+  };
+
+  const columnCount =
+    (isCheckerRoster ? 4 : 5) + (canRemoveMembers ? 1 : 0) + (showLastActive ? 1 : 0) + (showBadgeSnapshot ? 1 : 0);
+
   const courseSections = useMemo(
     () =>
       uniqueSections([
@@ -786,6 +794,10 @@ export default function StudentRosterPage() {
                 </section>
               ) : null}
 
+              {showBadgeSnapshot && snapshotError ? (
+                <p className={styles.mutedText}>Badge progress is unavailable.</p>
+              ) : null}
+
               <section className={styles.tableCard}>
                 <div className={styles.tableScroll}>
                   <table className={styles.table}>
@@ -809,6 +821,9 @@ export default function StudentRosterPage() {
                             sort={activeSort}
                             onSort={handleSort}
                           />
+                        ) : null}
+                        {showBadgeSnapshot ? (
+                          <SortableHeader label="Progress" sortKey="progress" sort={activeSort} onSort={handleSort} />
                         ) : null}
                         <SortableHeader label="Section" sortKey="section" sort={activeSort} onSort={handleSort} />
                         {canRemoveMembers ? <th className={styles.actionsHeader}>Actions</th> : null}
@@ -835,6 +850,7 @@ export default function StudentRosterPage() {
                             {!isCheckerRoster ? <td>{member.externalId || '—'}</td> : null}
                             <td>{member.email || '—'}</td>
                             {showLastActive ? <td>{renderLastActive(member)}</td> : null}
+                            {showBadgeSnapshot ? <td>{renderProgress(member)}</td> : null}
                             <td>
                               {canManageSections ? (
                                 <div className={styles.sectionCell}>
@@ -876,10 +892,7 @@ export default function StudentRosterPage() {
                         ))
                       ) : (
                         <tr>
-                          <td
-                            className={styles.emptyCell}
-                            colSpan={(isCheckerRoster ? 4 : 5) + (canRemoveMembers ? 1 : 0) + (showLastActive ? 1 : 0)}
-                          >
+                          <td className={styles.emptyCell} colSpan={columnCount}>
                             {emptyResultsMessage}
                           </td>
                         </tr>

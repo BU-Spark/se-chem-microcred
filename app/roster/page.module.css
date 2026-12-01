@@ -2,8 +2,6 @@
   display: flex;
   min-height: calc(100vh - 80px);
   background: var(--checkd-white);
-  /* Base body font so text/table cells inherit Open Sans instead of the
-     global Outfit/Arial default. Headings/labels/buttons override to Lato. */
   font-family: 'Open Sans', sans-serif;
 }
 
@@ -640,43 +638,6 @@
 }
 
 /* Issue #329: sortable column headers with small direction arrows. */
-.sortButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  cursor: pointer;
-}
-
-.sortButton:focus-visible {
-  outline: 2px solid var(--checkd-blue);
-  outline-offset: 3px;
-  border-radius: 2px;
-}
-
-.sortArrows {
-  flex-shrink: 0;
-}
-
-.sortArrows path {
-  fill: currentColor;
-  opacity: 0.28;
-}
-
-.sortArrows path[data-active] {
-  opacity: 1;
-}
-
-.sortButton:hover .sortArrows path:not([data-active]) {
-  opacity: 0.5;
-}
-
 /* Issue #328: "Never active" fallback in the Last Logon column. */
 .mutedText {
   color: #6b7280;
@@ -727,7 +688,6 @@
   gap: 0.35rem;
   margin: 1rem 0 1.5rem;
 }
-
 
 .pageSubtitle {
   color: #657188;
@@ -1051,4 +1011,10 @@
   .tableScroll {
     max-height: none;
   }
+}
+
+/* Progress column: badges completed out of the course total. */
+.progressCell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

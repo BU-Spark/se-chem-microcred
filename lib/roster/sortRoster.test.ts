@@ -1,4 +1,3 @@
-// Issue #329: roster column sorting.
 import {
   DEFAULT_ROSTER_SORT,
   nextSort,
@@ -61,6 +60,37 @@ describe('sortRosterRows', () => {
 
     expect(ids(sortRosterRows(rows, { key: 'lastActive', direction: 'desc' }))).toEqual(['new', 'mid', 'old']);
     expect(ids(sortRosterRows(rows, { key: 'lastActive', direction: 'asc' }))).toEqual(['old', 'mid', 'new']);
+  });
+
+  it('sorts progress by badges completed, most first, with unloaded rows last', () => {
+    const rows = [
+      row('low', { progressDone: 1 }),
+      row('unknown', { progressDone: null }),
+      row('high', { progressDone: 3 }),
+      row('none', { progressDone: 0 }),
+    ];
+
+    expect(ids(sortRosterRows(rows, { key: 'progress', direction: 'desc' }))).toEqual([
+      'high',
+      'low',
+      'none',
+      'unknown',
+    ]);
+    expect(ids(sortRosterRows(rows, { key: 'progress', direction: 'asc' }))).toEqual([
+      'none',
+      'low',
+      'high',
+      'unknown',
+    ]);
+    expect(nextSort(DEFAULT_ROSTER_SORT, 'progress')).toEqual({ key: 'progress', direction: 'desc' });
+  });
+
+  it('sorts status by rank, furthest along first on the first click', () => {
+    const rows = [row('mid', { statusRank: 2 }), row('top', { statusRank: 5 }), row('none', { statusRank: 0 })];
+
+    expect(nextSort(DEFAULT_ROSTER_SORT, 'status')).toEqual({ key: 'status', direction: 'desc' });
+    expect(ids(sortRosterRows(rows, { key: 'status', direction: 'desc' }))).toEqual(['top', 'mid', 'none']);
+    expect(ids(sortRosterRows(rows, { key: 'status', direction: 'asc' }))).toEqual(['none', 'mid', 'top']);
   });
 
   it('puts missing values last in both directions without throwing', () => {

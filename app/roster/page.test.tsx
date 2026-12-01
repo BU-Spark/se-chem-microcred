@@ -26,6 +26,13 @@ jest.mock('./hooks/useRosterLastActive', () => ({
   useRosterLastActive: () => ({ lastActiveById: {}, isLoading: false, error: undefined }),
 }));
 
+const mockUseRosterBadgeSnapshot = jest.fn();
+jest.mock('./hooks/useRosterBadgeSnapshot', () => ({
+  useRosterBadgeSnapshot: (...args: unknown[]) => mockUseRosterBadgeSnapshot(...args),
+}));
+
+const EMPTY_SNAPSHOT = { badgeCount: 0, completedByStudent: null, isLoading: false, error: undefined };
+
 function createClerkState(overrides = {}) {
   return {
     isLoaded: true,
@@ -83,6 +90,7 @@ describe('Course roster page', () => {
     mockUsePathname.mockReturnValue('/roster');
     mockUseUser.mockReturnValue(createClerkState());
     mockUseAuth.mockReturnValue(createAuthState());
+    mockUseRosterBadgeSnapshot.mockReturnValue(EMPTY_SNAPSHOT);
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
@@ -619,6 +627,88 @@ describe('Course roster page', () => {
       expect(screen.queryByRole('columnheader', { name: 'Last Logon' })).not.toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'First Name' }));
       expect(lastNameColumn()).toEqual(['Lovelace', 'Turing', 'Liskov', 'Hopper']);
+    });
+  });
+
+  describe('badge progress', () => {
+    const SNAPSHOT = {
+      badgeCount: 3,
+      // s3 (Turing) has completed none, so the API leaves them out.
+      completedByStudent: { s1: 2, s2: 1, s4: 3 },
+      isLoading: false,
+      error: undefined,
+    };
+
+    it('shows badges completed out of the course total and sorts by it, most first', async () => {
+      mockUseRosterBadgeSnapshot.mockReturnValue(SNAPSHOT);
+      mockFetch.mockResolvedValue({ ok: true, json: async () => sortingPayload() });
+      render(<StudentRosterPage />);
+      await screen.findByText('Hopper');
+
+      expect(within(screen.getByText('Hopper').closest('tr')!).getByText('2/3')).toBeInTheDocument();
+      expect(within(screen.getByText('Turing').closest('tr')!).getByText('0/3')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Progress' }));
+      expect(lastNameColumn()).toEqual(['Liskov', 'Hopper', 'Lovelace', 'Turing']);
+    });
+
+    it('shows a placeholder while progress loads and keeps the two-click profile flow', async () => {
+      mockUseRosterBadgeSnapshot.mockReturnValue({ ...EMPTY_SNAPSHOT, isLoading: true });
+      mockFetch.mockResolvedValue({ ok: true, json: async () => sortingPayload() });
+      render(<StudentRosterPage />);
+      const row = (await screen.findByText('Lovelace')).closest('tr')!;
+
+      expect(within(row).getByText('…')).toBeInTheDocument();
+      expect(screen.getAllByRole('row')).toHaveLength(5);
+
+      fireEvent.click(row);
+      expect(row).toHaveAttribute('data-selected', 'true');
+      expect(screen.getAllByRole('row')).toHaveLength(5);
+      fireEvent.click(row);
+      expect(mockPush).toHaveBeenCalledWith('/roster/s2?courseId=course-1');
+    });
+
+    it('requests the snapshot for the selected section only', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: async () => sortingPayload() });
+      render(<StudentRosterPage />);
+      await screen.findByText('Hopper');
+      expect(mockUseRosterBadgeSnapshot).toHaveBeenLastCalledWith('course-1', null, true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'A1' }));
+      expect(mockUseRosterBadgeSnapshot).toHaveBeenLastCalledWith('course-1', 'A1', true);
+    });
+
+    it('starts a checker from "Students to assess" on their first section', async () => {
+      mockSearchParams = new URLSearchParams('courseId=course-1&role=STUDENT&view=checker');
+      mockUseUser.mockReturnValue(
+        createClerkState({ user: { fullName: 'Checker', primaryEmailAddress: { emailAddress: 'checker@bu.edu' } } })
+      );
+      const payload = sortingPayload();
+      payload.viewerRole = 'CHECKER';
+      payload.course.enrollments.push({
+        id: 'enrollment-checker',
+        role: 'CHECKER',
+        status: 'ACTIVE',
+        sections: ['B1', 'A1'],
+        student: { id: 'checker-1', name: 'Checker Person', email: 'checker@bu.edu', externalId: 'C1' },
+      } as (typeof payload.course.enrollments)[number]);
+      mockFetch.mockResolvedValue({ ok: true, json: async () => payload });
+      render(<StudentRosterPage />);
+      await screen.findByText('Turing');
+
+      expect(lastNameColumn()).toEqual(['Lovelace', 'Turing']);
+      expect(screen.getByRole('button', { name: 'A1' })).toHaveAttribute('aria-pressed', 'true');
+      expect(mockUseRosterBadgeSnapshot).toHaveBeenLastCalledWith('course-1', 'A1', true);
+    });
+
+    it('hides the Progress column on the checker roster', async () => {
+      mockSearchParams = new URLSearchParams('courseId=course-1&role=CHECKER');
+      mockFetch.mockResolvedValue({ ok: true, json: async () => sortingPayload('CHECKER') });
+      render(<StudentRosterPage />);
+      await screen.findByText('Hopper');
+
+      expect(screen.queryByRole('columnheader', { name: 'Progress' })).not.toBeInTheDocument();
+      expect(mockUseRosterBadgeSnapshot).toHaveBeenLastCalledWith('course-1', null, false);
     });
   });
 });

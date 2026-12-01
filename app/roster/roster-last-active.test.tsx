@@ -1,6 +1,3 @@
-// Issue #328: integration test for the roster's Last Logon column. The real page,
-// useRosterLastActive, useUserActivity and SWR run together; only fetch, Clerk's
-// client hooks and Next navigation are mocked.
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { SWRTestProvider } from '@/app/hooks/test-utils';
@@ -25,6 +22,11 @@ jest.mock('@clerk/nextjs', () => ({
     user: { fullName: 'Professor Demo', primaryEmailAddress: { emailAddress: 'prof@example.edu' } },
   }),
   useAuth: () => ({ signOut: jest.fn() }),
+}));
+
+// The badge snapshot has its own tests; keep its request out of this file's fetch counts.
+jest.mock('./hooks/useRosterBadgeSnapshot', () => ({
+  useRosterBadgeSnapshot: () => ({ badgeCount: 0, completedByStudent: null, isLoading: false, error: undefined }),
 }));
 
 const MINUTE = 60_000;
@@ -140,7 +142,8 @@ describe('Roster Last Logon column', () => {
     const adaRow = (await screen.findByText('Lovelace')).closest('tr')!;
     const headers = screen.getAllByRole('columnheader').map((th) => th.textContent);
     expect(headers.indexOf('Last Logon')).toBe(headers.indexOf('Email') + 1);
-    expect(headers.indexOf('Section')).toBe(headers.indexOf('Last Logon') + 1);
+    expect(headers.indexOf('Progress')).toBe(headers.indexOf('Last Logon') + 1);
+    expect(headers.indexOf('Section')).toBe(headers.indexOf('Progress') + 1);
 
     expect(await within(adaRow).findByText(formatLastActive(ADA_ACTIVE))).toBeInTheDocument();
     const graceRow = screen.getByText('Hopper').closest('tr')!;
