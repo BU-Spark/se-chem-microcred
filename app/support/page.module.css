@@ -195,3 +195,136 @@
   font-size: 1.2rem;
   color: #111111;
 }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) minmax(340px, 480px);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.layout > .card {
+  max-width: none;
+}
+
+.guides {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.guidesTitle {
+  margin: 0;
+  font-family: 'Lato', sans-serif;
+  font-size: 1.1rem;
+  color: #111111;
+}
+
+.guideList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.guideCard {
+  border: 2px solid #e2e2e2;
+  border-radius: 16px;
+  background: var(--checkd-white);
+  overflow: hidden;
+}
+
+.guideMedia {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+}
+
+.guidePlaceholder {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f9ff;
+  border-bottom: 2px solid #e2e2e2;
+}
+
+.playIcon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--checkd-blue);
+  opacity: 0.35;
+  position: relative;
+}
+
+.playIcon::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  transform: translate(-50%, -50%);
+  border-style: solid;
+  border-width: 10px 0 10px 16px;
+  border-color: transparent transparent transparent var(--checkd-white);
+}
+
+.comingSoon {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  border-radius: 999px;
+  padding: 0.15rem 0.6rem;
+  background: var(--checkd-white);
+  border: 1px solid #e2e2e2;
+  font-family: 'Lato', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #4b5563;
+}
+
+.guideBody {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1rem 1rem;
+}
+
+.guideAudience {
+  font-family: 'Lato', sans-serif;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--checkd-blue);
+}
+
+.guideTitle {
+  margin: 0;
+  font-family: 'Lato', sans-serif;
+  font-size: 1rem;
+  color: #111111;
+}
+
+.guideDescription {
+  margin: 0;
+  font-family: 'Open Sans', sans-serif;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #4b5563;
+}
+
+@media (max-width: 760px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .guideList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

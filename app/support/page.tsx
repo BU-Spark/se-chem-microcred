@@ -19,6 +19,30 @@ import styles from './page.module.css';
 
 type Submitted = { ticketId: string; confirmationEmailSent: boolean };
 
+type GuideVideo = { audience: string; title: string; description: string; src: string | null };
+
+// Set src to the video file's URL once each guide is recorded; until then the card shows a placeholder.
+const GUIDE_VIDEOS: GuideVideo[] = [
+  {
+    audience: 'Students',
+    title: 'Getting started as a student',
+    description: 'Joining a course, watching lessons and earning badges.',
+    src: null,
+  },
+  {
+    audience: 'Checkers',
+    title: 'Checking student work',
+    description: 'Running assessments and recording results.',
+    src: null,
+  },
+  {
+    audience: 'Instructors',
+    title: 'Running your course',
+    description: 'Setting up a course, managing checkers and tracking progress.',
+    src: null,
+  },
+];
+
 // Checked here for a fast answer; the server checks again (and sniffs the bytes).
 function fileProblem(files: File[]) {
   if (files.length > MAX_ATTACHMENTS) return `Attach at most ${MAX_ATTACHMENTS} files.`;
@@ -127,108 +151,136 @@ export default function SupportPage() {
     >
       <PageHeading title="Support" subtitle="Report a problem with Checkd. We'll get back to you by email." />
 
-      {submitted ? (
-        <section className={styles.card} role="status">
-          <h2 className={styles.successTitle}>Thanks, your ticket was sent</h2>
-          <p className={styles.text}>
-            Your ticket number is <strong>{submitted.ticketId}</strong>.{' '}
-            {submitted.confirmationEmailSent
-              ? `A confirmation is on its way to ${user?.primaryEmailAddress?.emailAddress ?? 'your email'}.`
-              : 'Keep this number in case you need to follow up.'}
-          </p>
-          <button type="button" className={styles.secondaryButton} onClick={resetForm}>
-            Report another problem
-          </button>
-        </section>
-      ) : (
-        <form className={styles.card} onSubmit={handleSubmit} noValidate>
-          <fieldset className={styles.field}>
-            <legend className={styles.label}>
-              What is the nature of the problem? <span className={styles.required}>*</span>
-            </legend>
-            <div className={styles.options}>
-              {SUPPORT_CATEGORIES.map((option) => (
-                <label
-                  key={option.value}
-                  className={`${styles.option} ${category === option.value ? styles.optionSelected : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="category"
-                    value={option.value}
-                    checked={category === option.value}
-                    onChange={() => setCategory(option.value)}
-                  />
-                  <span>
-                    <span className={styles.optionLabel}>{option.label}</span>
-                    <span className={styles.optionHint}>{option.hint}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <div className={styles.field}>
-            <label htmlFor="support-description" className={styles.label}>
-              Describe the problem in as much detail as possible <span className={styles.required}>*</span>
-            </label>
-            <p className={styles.hint}>What were you doing, what did you expect, and what happened instead?</p>
-            <textarea
-              id="support-description"
-              className={styles.textarea}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={MAX_DESCRIPTION_LENGTH}
-              rows={8}
-            />
-            <p className={styles.counter}>
-              {description.length} / {MAX_DESCRIPTION_LENGTH}
+      <div className={styles.layout}>
+        {submitted ? (
+          <section className={styles.card} role="status">
+            <h2 className={styles.successTitle}>Thanks, your ticket was sent</h2>
+            <p className={styles.text}>
+              Your ticket number is <strong>{submitted.ticketId}</strong>.{' '}
+              {submitted.confirmationEmailSent
+                ? `A confirmation is on its way to ${user?.primaryEmailAddress?.emailAddress ?? 'your email'}.`
+                : 'Keep this number in case you need to follow up.'}
             </p>
-          </div>
-
-          <div className={styles.field}>
-            <label htmlFor="support-attachments" className={styles.label}>
-              Attachments <span className={styles.optional}>(optional)</span>
-            </label>
-            <p className={styles.hint}>
-              Up to {MAX_ATTACHMENTS} files, 2 MB each: PNG, JPG, GIF, WEBP, PDF or TXT. Screenshots help a lot.
-            </p>
-            <input
-              id="support-attachments"
-              ref={fileInput}
-              type="file"
-              multiple
-              accept={ATTACHMENT_ACCEPT}
-              className={styles.fileInput}
-              onChange={(event) => chooseFiles(event.target.files)}
-            />
-            {files.length > 0 ? (
-              <ul className={styles.fileList}>
-                {files.map((file) => (
-                  <li key={`${file.name}-${file.size}`}>
-                    {file.name} <span className={styles.fileSize}>({formatSize(file.size)})</span>
-                  </li>
+            <button type="button" className={styles.secondaryButton} onClick={resetForm}>
+              Report another problem
+            </button>
+          </section>
+        ) : (
+          <form className={styles.card} onSubmit={handleSubmit} noValidate>
+            <fieldset className={styles.field}>
+              <legend className={styles.label}>
+                What is the nature of the problem? <span className={styles.required}>*</span>
+              </legend>
+              <div className={styles.options}>
+                {SUPPORT_CATEGORIES.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`${styles.option} ${category === option.value ? styles.optionSelected : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      name="category"
+                      value={option.value}
+                      checked={category === option.value}
+                      onChange={() => setCategory(option.value)}
+                    />
+                    <span>
+                      <span className={styles.optionLabel}>{option.label}</span>
+                      <span className={styles.optionHint}>{option.hint}</span>
+                    </span>
+                  </label>
                 ))}
-                <li>
-                  <button type="button" className={styles.linkButton} onClick={clearFiles}>
-                    Remove files
-                  </button>
-                </li>
-              </ul>
+              </div>
+            </fieldset>
+
+            <div className={styles.field}>
+              <label htmlFor="support-description" className={styles.label}>
+                Describe the problem in as much detail as possible <span className={styles.required}>*</span>
+              </label>
+              <p className={styles.hint}>What were you doing, what did you expect, and what happened instead?</p>
+              <textarea
+                id="support-description"
+                className={styles.textarea}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                maxLength={MAX_DESCRIPTION_LENGTH}
+                rows={8}
+              />
+              <p className={styles.counter}>
+                {description.length} / {MAX_DESCRIPTION_LENGTH}
+              </p>
+            </div>
+
+            <div className={styles.field}>
+              <label htmlFor="support-attachments" className={styles.label}>
+                Attachments <span className={styles.optional}>(optional)</span>
+              </label>
+              <p className={styles.hint}>
+                Up to {MAX_ATTACHMENTS} files, 2 MB each: PNG, JPG, GIF, WEBP, PDF or TXT. Screenshots help a lot.
+              </p>
+              <input
+                id="support-attachments"
+                ref={fileInput}
+                type="file"
+                multiple
+                accept={ATTACHMENT_ACCEPT}
+                className={styles.fileInput}
+                onChange={(event) => chooseFiles(event.target.files)}
+              />
+              {files.length > 0 ? (
+                <ul className={styles.fileList}>
+                  {files.map((file) => (
+                    <li key={`${file.name}-${file.size}`}>
+                      {file.name} <span className={styles.fileSize}>({formatSize(file.size)})</span>
+                    </li>
+                  ))}
+                  <li>
+                    <button type="button" className={styles.linkButton} onClick={clearFiles}>
+                      Remove files
+                    </button>
+                  </li>
+                </ul>
+              ) : null}
+            </div>
+
+            {error ? (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
             ) : null}
-          </div>
 
-          {error ? (
-            <p className={styles.error} role="alert">
-              {error}
-            </p>
-          ) : null}
+            <button type="submit" className={styles.primaryButton} disabled={isSubmitting}>
+              {isSubmitting ? 'Sending…' : 'Submit ticket'}
+            </button>
+          </form>
+        )}
 
-          <button type="submit" className={styles.primaryButton} disabled={isSubmitting}>
-            {isSubmitting ? 'Sending…' : 'Submit ticket'}
-          </button>
-        </form>
-      )}
+        <aside className={styles.guides} aria-labelledby="support-guides-heading">
+          <h2 id="support-guides-heading" className={styles.guidesTitle}>
+            Video guides
+          </h2>
+          <p className={styles.hint}>Short walkthroughs of how to use Checkd.</p>
+          <ul className={styles.guideList}>
+            {GUIDE_VIDEOS.map((video) => (
+              <li key={video.audience} className={styles.guideCard}>
+                {video.src ? (
+                  <video className={styles.guideMedia} src={video.src} controls preload="metadata" />
+                ) : (
+                  <div className={`${styles.guideMedia} ${styles.guidePlaceholder}`} aria-hidden="true">
+                    <span className={styles.playIcon} />
+                    <span className={styles.comingSoon}>Coming soon</span>
+                  </div>
+                )}
+                <div className={styles.guideBody}>
+                  <span className={styles.guideAudience}>For {video.audience.toLowerCase()}</span>
+                  <h3 className={styles.guideTitle}>{video.title}</h3>
+                  <p className={styles.guideDescription}>{video.description}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </PageShell>
   );
 }
