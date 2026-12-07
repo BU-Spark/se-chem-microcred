@@ -760,14 +760,9 @@ function HomeContent() {
     (course: CreatedCourse): CourseCardMenuItem[] =>
       course.archivedAt
         ? [
+            // No Delete while archived: unarchive first (the API refuses it too).
             { label: 'Unarchive', icon: 'lucide:archive-restore', onSelect: () => void unarchiveCourse(course.id) },
             { label: 'Duplicate', icon: 'lucide:copy', onSelect: () => startDuplicate(course.id) },
-            {
-              label: 'Delete',
-              icon: 'lucide:trash-2',
-              danger: true,
-              onSelect: () => openCourseDialog(course, 'delete'),
-            },
           ]
         : [
             { label: 'Edit', icon: 'lucide:pencil', onSelect: () => router.push(`/courses/new?courseId=${course.id}`) },

@@ -668,11 +668,7 @@ describe('Courses Page', () => {
       await waitFor(() => expect(screen.getByRole('tab', { name: /Archived/ })).toBeInTheDocument());
       fireEvent.click(screen.getByRole('tab', { name: /Archived/ }));
       fireEvent.click(screen.getByRole('button', { name: 'Actions for Created Course 2' }));
-      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-        'Unarchive',
-        'Duplicate',
-        'Delete',
-      ]);
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Unarchive', 'Duplicate']);
       fireEvent.click(screen.getByRole('menuitem', { name: 'Unarchive' }));
 
       await waitFor(() => expect(unarchive).toHaveBeenCalled());

@@ -163,6 +163,17 @@ describe('DELETE /api/courses/[courseId]', () => {
     expect(mockPrisma.assessmentAccessCode.deleteMany).toHaveBeenCalledWith({ where: { courseId: 'course-1' } });
   });
 
+  it('refuses to delete an archived course without checking progress', async () => {
+    mockPrisma.course.findFirst.mockResolvedValue({ id: 'course-1', archivedAt: new Date('2026-12-01T00:00:00Z') });
+
+    const res = await deleteCourse();
+
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toMatchObject({ error: 'course_archived' });
+    expect(mockPrisma.lessonProgress.count).not.toHaveBeenCalled();
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('returns 404 and checks nothing when the caller is not the creator', async () => {
     mockPrisma.course.findFirst.mockResolvedValue(null);
 

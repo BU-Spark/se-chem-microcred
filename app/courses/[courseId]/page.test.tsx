@@ -371,6 +371,7 @@ describe('Created course detail page', () => {
 
     expect(await screen.findByText(/This course was archived on December 1, 2026/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit course' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete course' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Message students' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Import badge' })).not.toBeInTheDocument();
     expect(screen.queryByText('CHEM101')).not.toBeInTheDocument();

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { fetchAccessibleCourseDetail, fetchUserByEmail } from '@/app/api/courses/lib/course-queries';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import {
   findCourseOnlyBadgeCopies,
   findCourseStudentProgress,
@@ -164,11 +165,16 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ cour
     // Only the course creator may delete, and only their own course.
     const course = await prisma.course.findFirst({
       where: { id: courseId, createdById: user.id },
-      select: { id: true },
+      select: { id: true, archivedAt: true },
     });
 
     if (!course) {
       return NextResponse.json({ error: 'Course not found or you are not its creator.' }, { status: 404 });
+    }
+
+    // Issue #309: an archived course can't be deleted; unarchive it first.
+    if (course.archivedAt) {
+      return courseArchivedResponse('This course is archived. Unarchive it before deleting it.');
     }
 
     // Issue #309 / #281: once students have made progress the course must be

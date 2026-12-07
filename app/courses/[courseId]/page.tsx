@@ -733,13 +733,11 @@ export default function CreatedCourseDetailPage() {
                           <ExportCsvDataButton courseId={course.id} email={email} className={styles.primaryButton} />
                         ) : null}
                       </div>
-                      {isInstructorFlag ? (
+                      {isInstructorFlag && !isArchived ? (
                         <div className={styles.actionGroup}>
-                          {!isArchived ? (
-                            <Link href={`/courses/new?courseId=${course.id}`} className={styles.primaryButton}>
-                              Edit course
-                            </Link>
-                          ) : null}
+                          <Link href={`/courses/new?courseId=${course.id}`} className={styles.primaryButton}>
+                            Edit course
+                          </Link>
                           <button
                             type="button"
                             className={styles.dangerButton}
