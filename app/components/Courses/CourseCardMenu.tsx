@@ -1,6 +1,6 @@
 'use client';
 
-// Issue #309: the "⋮" menu in the top-right corner of a course card. It sits
+// Issue #309: the "⋮" menu in the top-left corner of a course card. It sits
 // beside the card's link (not inside it), so opening it never navigates.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';

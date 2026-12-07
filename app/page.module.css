@@ -2129,7 +2129,7 @@
 /* =========================
    Course archiving (issue #309)
    ========================= */
-/* Positions a card's "⋮" menu over its top-right corner. */
+/* Positions a card's "⋮" menu over its top-left corner. */
 .courseCardShell {
   position: relative;
 }

@@ -1,8 +1,8 @@
-/* Issue #309: course card "⋮" menu, pinned over the card's top-right corner. */
+/* Issue #309: course card "⋮" menu, pinned over the card's top-left corner. */
 .root {
   position: absolute;
   top: 0.6rem;
-  right: 0.6rem;
+  left: 0.6rem;
   z-index: 3;
 }
 
@@ -37,7 +37,7 @@
 .menu {
   position: absolute;
   top: calc(100% + 0.35rem);
-  right: 0;
+  left: 0;
   min-width: 190px;
   display: flex;
   flex-direction: column;
