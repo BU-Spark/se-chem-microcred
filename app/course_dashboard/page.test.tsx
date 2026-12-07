@@ -130,6 +130,69 @@ describe('Course dashboard page', () => {
     expect(signOut).not.toHaveBeenCalled();
   });
 
+  it('shows only badges for an archived course (issue #309)', async () => {
+    mockUseStudentData.mockReturnValue({
+      data: {
+        student: { name: 'Student Demo', email: 'student@example.edu' },
+        course: { ...mockEnrolledCourse, archivedAt: '2026-12-01T12:00:00.000Z' },
+        lessons: { upNext: [], inProgress: [], completed: [] },
+        badges: {
+          completed: [
+            {
+              id: 'badge-1',
+              courseId: 'course-2',
+              slug: 'badge-1',
+              name: 'Titration',
+              description: null,
+              imageUrl: null,
+              status: 'COMPLETED',
+              awardedAt: null,
+              score: null,
+              latestAttemptPassed: null,
+              cooldownUntil: null,
+              youtubeUrl: null,
+              requirements: [],
+            },
+          ],
+          inReview: [],
+          readyForAssessment: [],
+          learning: [
+            {
+              id: 'badge-2',
+              courseId: 'course-2',
+              slug: 'badge-2',
+              name: 'Moles',
+              description: null,
+              imageUrl: null,
+              status: 'LEARNING',
+              awardedAt: null,
+              score: null,
+              latestAttemptPassed: null,
+              cooldownUntil: null,
+              youtubeUrl: null,
+              requirements: [],
+            },
+          ],
+          locked: [],
+          notStarted: [],
+        },
+        surveys: { pendingBadge: [] },
+      },
+      isLoading: false,
+      refresh: jest.fn(),
+    });
+
+    render(<CourseDashboardPage />);
+
+    expect(await screen.findByText(/This course was archived on December 1, 2026/)).toBeInTheDocument();
+    const list = screen.getByRole('heading', { name: 'Your badges' }).parentElement!;
+    expect(list).toHaveTextContent('Titration');
+    expect(list).toHaveTextContent('Earned');
+    expect(list).toHaveTextContent('Moles');
+    expect(screen.queryByRole('heading', { name: 'Not started' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'In progress' })).not.toBeInTheDocument();
+  });
+
   it('keeps an enrolled student signed in', async () => {
     const signOut = jest.fn().mockResolvedValue(undefined);
     mockUseAuth.mockReturnValue({ signOut });

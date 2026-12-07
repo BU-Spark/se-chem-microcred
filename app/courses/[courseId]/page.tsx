@@ -11,6 +11,7 @@ import { isInstructor } from '@/lib/roles';
 import { isBadgeClosed } from '@/lib/badgeAvailability';
 import { localDayEndIso, localDayStartIso, toLocalDateInput } from '@/lib/localDates';
 
+import { Icon } from '@iconify/react';
 import { CourseBlastModal } from './CourseBlastModal';
 import RangeCalendar from '@/app/badge_creation/components/RangeCalendar';
 import { youtubeUrlFromSummary } from '@/lib/video';
@@ -282,6 +283,22 @@ export default function CreatedCourseDetailPage() {
     }
   };
 
+  const [isUnarchiving, setIsUnarchiving] = useState(false);
+  const handleUnarchiveCourse = async () => {
+    if (!data?.course || isUnarchiving) return;
+    setIsUnarchiving(true);
+    try {
+      const response = await fetch(`/api/courses/${encodeURIComponent(data.course.id)}/archive`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? 'Failed to unarchive course.');
+      await refresh();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to unarchive course.');
+    } finally {
+      setIsUnarchiving(false);
+    }
+  };
+
   const openAssessmentCodeModal = () => {
     setAssessmentCodeInput('');
     setAssessmentCodeError('');
@@ -376,6 +393,10 @@ export default function CreatedCourseDetailPage() {
   const isInstructorFlag = isInstructor(viewerRole) && !isCheckerView;
   const canAssess = isCheckerView && viewerRole !== 'STUDENT';
   const isStudent = viewerRole === 'STUDENT';
+  // Issue #309: an archived course is read-only; editing, assessing and
+  // messaging controls are hidden (the API refuses them anyway).
+  const archivedAt = course?.archivedAt ?? null;
+  const isArchived = Boolean(archivedAt);
 
   // The role this page is presenting as: an instructor previewing with
   // ?view=checker sees the checker's surface, messaging included.
@@ -383,7 +404,9 @@ export default function CreatedCourseDetailPage() {
   // Checkers may message only while the course allows it; the send route
   // enforces the same rule independently.
   const canSendMessages =
-    effectiveRole === 'INSTRUCTOR' || (effectiveRole === 'CHECKER' && course?.settings?.allowCheckerMessages === true);
+    !isArchived &&
+    (effectiveRole === 'INSTRUCTOR' ||
+      (effectiveRole === 'CHECKER' && course?.settings?.allowCheckerMessages === true));
   const displayName = isInstructorFlag ? course?.createdBy?.name || '' : user?.fullName || '';
 
   const studentCount = useMemo(
@@ -609,6 +632,37 @@ export default function CreatedCourseDetailPage() {
 
           {!isLoading && !error && course ? (
             <>
+              {archivedAt ? (
+                <div className={styles.archivedBanner} role="status">
+                  <span className={styles.archivedBannerIcon} aria-hidden="true">
+                    <Icon icon="lucide:archive" />
+                  </span>
+                  <p>
+                    <strong>
+                      This course was archived on{' '}
+                      {new Date(archivedAt).toLocaleDateString('en-US', {
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                      .
+                    </strong>{' '}
+                    {isStudent
+                      ? 'You can still see your badges, but lessons and assessments are closed.'
+                      : 'It is read-only: the roster, grades, and export are still available.'}
+                  </p>
+                  {isInstructorFlag ? (
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={handleUnarchiveCourse}
+                      disabled={isUnarchiving}
+                    >
+                      {isUnarchiving ? 'Unarchiving…' : 'Unarchive'}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <section className={styles.heroCard}>
                 <div className={styles.heroInfo}>
                   <div className={styles.overviewLead}>
@@ -632,13 +686,13 @@ export default function CreatedCourseDetailPage() {
                       <strong>{studentCount}</strong>
                       <span>Students</span>
                     </p>
-                    {isInstructorFlag && course.code ? (
+                    {isInstructorFlag && !isArchived && course.code ? (
                       <p className={styles.statLine}>
                         <strong className={styles.courseCode}>{course.code}</strong>
                         <span>Course code</span>
                       </p>
                     ) : null}
-                    {isInstructorFlag && course.checkerCode ? (
+                    {isInstructorFlag && !isArchived && course.checkerCode ? (
                       <p className={styles.statLine}>
                         <strong className={styles.courseCode}>{course.checkerCode}</strong>
                         <span>Checker code</span>
@@ -661,12 +715,12 @@ export default function CreatedCourseDetailPage() {
                         >
                           View Roster
                         </Link>
-                        {canAssess ? (
+                        {canAssess && !isArchived ? (
                           <button type="button" className={styles.primaryButton} onClick={openAssessmentCodeModal}>
                             Assess Student
                           </button>
                         ) : null}
-                        {isInstructorFlag ? (
+                        {isInstructorFlag && !isArchived ? (
                           <button
                             type="button"
                             className={styles.primaryButton}
@@ -681,9 +735,11 @@ export default function CreatedCourseDetailPage() {
                       </div>
                       {isInstructorFlag ? (
                         <div className={styles.actionGroup}>
-                          <Link href={`/courses/new?courseId=${course.id}`} className={styles.primaryButton}>
-                            Edit course
-                          </Link>
+                          {!isArchived ? (
+                            <Link href={`/courses/new?courseId=${course.id}`} className={styles.primaryButton}>
+                              Edit course
+                            </Link>
+                          ) : null}
                           <button
                             type="button"
                             className={styles.dangerButton}
@@ -746,7 +802,7 @@ export default function CreatedCourseDetailPage() {
                       {assignedBadges.length} assigned {assignedBadges.length === 1 ? 'badge' : 'badges'}
                     </p>
                   </div>
-                  {isInstructorFlag ? (
+                  {isInstructorFlag && !isArchived ? (
                     <button type="button" className={styles.primaryButton} onClick={openImportPanel}>
                       + Import badge
                     </button>
@@ -812,7 +868,7 @@ export default function CreatedCourseDetailPage() {
                               Remind
                             </button>
                           ) : null}
-                          {isInstructorFlag ? (
+                          {isInstructorFlag && !isArchived ? (
                             <button
                               type="button"
                               className={styles.badgeUnassignButton}

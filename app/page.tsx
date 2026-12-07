@@ -18,11 +18,12 @@ import PageShell from '@/app/components/PageShell/PageShell';
 import PageHeading from '@/app/components/PageHeading/PageHeading';
 
 const COURSE_TAB_STORAGE_KEY = 'dashboardCourseTab';
-type CourseTab = 'instructor' | 'enrolled' | 'checker';
+type CourseTab = 'instructor' | 'enrolled' | 'checker' | 'archived';
 const isCourseTab = (value: string): value is CourseTab =>
-  value === 'instructor' || value === 'enrolled' || value === 'checker';
+  value === 'instructor' || value === 'enrolled' || value === 'checker' || value === 'archived';
 import BackButton from '@/app/components/BackButton/BackButton';
 import CourseTileImage from '@/app/components/Courses/CourseTileImage';
+import CourseCardMenu, { type CourseCardMenuItem } from '@/app/components/Courses/CourseCardMenu';
 import SurveyModal from '@/app/components/SurveyModal/SurveyModal';
 import type { CourseImageFields } from '@/lib/courseImage';
 
@@ -32,6 +33,7 @@ interface EnrolledCourseCardData extends CourseImageFields {
   title: string;
   image?: string;
   href?: string;
+  archivedAt?: string | null;
 }
 
 type CourseContact = NonNullable<StudentData['course']>['contacts'][number];
@@ -51,6 +53,8 @@ type CreatedCourse = CourseImageFields & {
   section: string | null;
   sectionCount: number;
   createdAt: string;
+  // Issue #309: set when the course is archived (read-only).
+  archivedAt?: string | null;
   lessons: Array<{
     thumbnailUrl: string | null;
   }>;
@@ -76,6 +80,7 @@ type EnrolledCourse = {
     section: string | null;
     title: string;
     description: string | null;
+    archivedAt?: string | null;
     contacts: CourseContact[];
     lessons: CoursePreviewLesson[];
   };
@@ -165,6 +170,17 @@ function resolvePreviewImage(record?: CoursePreviewLesson | null) {
   return DEFAULT_LESSON_IMAGE;
 }
 
+// "Archived Dec 2026" label for greyed-out cards.
+function formatArchivedLabel(archivedAt: string) {
+  const date = new Date(archivedAt);
+  if (Number.isNaN(date.getTime())) return 'Archived';
+  return `Archived ${date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}`;
+}
+
+function sortByArchivedAt<T extends { archivedAt?: string | null }>(items: T[]) {
+  return [...items].sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
+}
+
 function resolveThumbnailUrl(course: CreatedCourse) {
   const candidate = course.lessons[0]?.thumbnailUrl?.trim();
   return candidate ? candidate : null;
@@ -174,60 +190,69 @@ function CreatedCourseCard({
   course,
   href,
   metrics,
+  menuItems,
 }: {
   course: CreatedCourse;
   href?: string;
   metrics?: CourseCardMetric[];
+  menuItems?: CourseCardMenuItem[];
 }) {
   const thumbnailUrl = resolveThumbnailUrl(course);
+  const archivedAt = course.archivedAt ?? null;
 
   return (
-    <Link
-      href={href ?? `/courses/${course.id}`}
-      className={`${courseStyles.courseCard} ${metrics?.length ? styles.courseCardWithMetrics : ''}`}
-      data-testid="course-card"
-      aria-label={`Open ${course.title}`}
-    >
-      <div className={courseStyles.courseMedia}>
-        <CourseTileImage
-          iconName={course.iconName}
-          iconBgColor={course.iconBgColor}
-          iconFgColor={course.iconFgColor}
-          title={course.title}
-          iconScale={0.38}
-          fallback={
-            thumbnailUrl ? (
-              <Image
-                src={thumbnailUrl}
-                alt={`${course.title} preview`}
-                fill
-                sizes="(max-width: 768px) 100vw, 240px"
-                className={courseStyles.courseImage}
-              />
-            ) : (
-              <div className={courseStyles.coursePlaceholder} aria-hidden="true" />
-            )
-          }
-        />
-      </div>
-      <div className={`${courseStyles.courseCardCaption} ${metrics?.length ? styles.courseCardCaptionSpan : ''}`}>
-        <h3 className={courseStyles.courseCardTitle}>{course.title}</h3>
-        <Icon icon="lucide:arrow-up-right" className={courseStyles.courseCardArrow} aria-hidden="true" />
-      </div>
-      {metrics?.length ? (
-        <div className={styles.courseCardMetrics} aria-label={`${course.title} analytics`}>
-          {metrics.map((metric) => (
-            <span
-              key={metric.label}
-              className={`${styles.courseCardMetric} ${metric.compact ? styles.courseCardMetricCompact : ''}`}
-            >
-              <strong>{metric.value}</strong>
-              <span>{metric.label}</span>
-            </span>
-          ))}
+    <div className={styles.courseCardShell}>
+      <Link
+        href={href ?? `/courses/${course.id}`}
+        className={`${courseStyles.courseCard} ${metrics?.length ? styles.courseCardWithMetrics : ''} ${
+          archivedAt ? styles.courseCardArchived : ''
+        }`}
+        data-testid="course-card"
+        aria-label={archivedAt ? `Open ${course.title} (archived)` : `Open ${course.title}`}
+      >
+        <div className={courseStyles.courseMedia}>
+          <CourseTileImage
+            iconName={course.iconName}
+            iconBgColor={course.iconBgColor}
+            iconFgColor={course.iconFgColor}
+            title={course.title}
+            iconScale={0.38}
+            fallback={
+              thumbnailUrl ? (
+                <Image
+                  src={thumbnailUrl}
+                  alt={`${course.title} preview`}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 240px"
+                  className={courseStyles.courseImage}
+                />
+              ) : (
+                <div className={courseStyles.coursePlaceholder} aria-hidden="true" />
+              )
+            }
+          />
         </div>
-      ) : null}
-    </Link>
+        <div className={`${courseStyles.courseCardCaption} ${metrics?.length ? styles.courseCardCaptionSpan : ''}`}>
+          <h3 className={courseStyles.courseCardTitle}>{course.title}</h3>
+          {archivedAt ? <span className={styles.archivedLabel}>{formatArchivedLabel(archivedAt)}</span> : null}
+          <Icon icon="lucide:arrow-up-right" className={courseStyles.courseCardArrow} aria-hidden="true" />
+        </div>
+        {metrics?.length ? (
+          <div className={styles.courseCardMetrics} aria-label={`${course.title} analytics`}>
+            {metrics.map((metric) => (
+              <span
+                key={metric.label}
+                className={`${styles.courseCardMetric} ${metric.compact ? styles.courseCardMetricCompact : ''}`}
+              >
+                <strong>{metric.value}</strong>
+                <span>{metric.label}</span>
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </Link>
+      {menuItems?.length ? <CourseCardMenu courseTitle={course.title} items={menuItems} /> : null}
+    </div>
   );
 }
 
@@ -240,6 +265,7 @@ function enrollmentToCard(enrollment: EnrolledCourse): EnrolledCourseCardData {
     title: course.title,
     image: resolvePreviewImage(course.lessons[0]),
     href: `/course_dashboard?courseId=${course.id}`,
+    archivedAt: course.archivedAt ?? null,
     iconName: course.iconName,
     iconBgColor: course.iconBgColor,
     iconFgColor: course.iconFgColor,
@@ -308,6 +334,14 @@ function HomeContent() {
   const [isSubmittingSurvey, setIsSubmittingSurvey] = useState(false);
   const [surveyError, setSurveyError] = useState<string | null>(null);
   const [isDuplicateOpen, setIsDuplicateOpen] = useState(false);
+  // Issue #309: archive / delete confirmation for a course card's menu.
+  const [courseDialog, setCourseDialog] = useState<{
+    course: CreatedCourse;
+    mode: 'archive' | 'delete' | 'deleteBlocked';
+  } | null>(null);
+  const [courseDialogBusy, setCourseDialogBusy] = useState<'archive' | 'archiveDuplicate' | 'delete' | null>(null);
+  const [courseDialogError, setCourseDialogError] = useState<string | null>(null);
+  const [courseActionError, setCourseActionError] = useState<string | null>(null);
   const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
   const [duplicateError, setDuplicateError] = useState<string | null>(null);
   const [joinCode, setJoinCode] = useState('');
@@ -371,13 +405,38 @@ function HomeContent() {
     }));
   }, [pendingSurveyBadges, readyForFinalization]);
 
-  const createdCourses = useMemo<CreatedCourse[]>(() => created?.courses ?? [], [created]);
-  const checkerEnrollments = useMemo<CheckerCourseEnrollment[]>(() => checker?.enrollments ?? [], [checker]);
+  // Issue #309: archived courses leave the role tabs and are listed together
+  // under the Archived tab instead.
+  const allCreatedCourses = useMemo<CreatedCourse[]>(() => created?.courses ?? [], [created]);
+  const createdCourses = useMemo(() => allCreatedCourses.filter((course) => !course.archivedAt), [allCreatedCourses]);
+  const archivedCreatedCourses = useMemo(
+    () => sortByArchivedAt(allCreatedCourses.filter((course) => course.archivedAt)),
+    [allCreatedCourses]
+  );
+  const allCheckerEnrollments = useMemo<CheckerCourseEnrollment[]>(() => checker?.enrollments ?? [], [checker]);
+  const checkerEnrollments = useMemo(
+    () => allCheckerEnrollments.filter((enrollment) => !enrollment.course.archivedAt),
+    [allCheckerEnrollments]
+  );
+  const archivedCheckerEnrollments = useMemo(
+    () => allCheckerEnrollments.filter((enrollment) => enrollment.course.archivedAt),
+    [allCheckerEnrollments]
+  );
 
-  const enrolledCourseCards = useMemo(
+  const allEnrolledCourseCards = useMemo(
     () => (enrolled?.enrollments ?? []).map((e: EnrolledCourse) => enrollmentToCard(e)),
     [enrolled]
   );
+  const enrolledCourseCards = useMemo(
+    () => allEnrolledCourseCards.filter((card) => !card.archivedAt),
+    [allEnrolledCourseCards]
+  );
+  const archivedEnrolledCourseCards = useMemo(
+    () => allEnrolledCourseCards.filter((card) => card.archivedAt),
+    [allEnrolledCourseCards]
+  );
+  const archivedCount =
+    archivedCreatedCourses.length + archivedCheckerEnrollments.length + archivedEnrolledCourseCards.length;
 
   const instructorAnalytics = useMemo<AnalyticsMetric[]>(
     () => [
@@ -478,6 +537,9 @@ function HomeContent() {
   void checkerAnalytics;
 
   const isLoadingRoles = isLoadingCreated || isLoadingCheckerCourses || isLoadingEnrolled;
+  // The Archived tab only exists while there is something in it.
+  const courseTab: CourseTab =
+    activeCourseTab === 'archived' && !isLoadingRoles && archivedCount === 0 ? 'enrolled' : activeCourseTab;
   useEffect(() => {
     if (isLoaded && !isSignedIn) {
       router.replace('/splash');
@@ -600,6 +662,127 @@ function HomeContent() {
     [router]
   );
 
+  const openCourseDialog = useCallback((course: CreatedCourse, mode: 'archive' | 'delete') => {
+    setCourseDialogError(null);
+    setCourseDialogBusy(null);
+    setCourseDialog({ course, mode });
+  }, []);
+
+  const closeCourseDialog = useCallback(() => {
+    if (courseDialogBusy) return;
+    setCourseDialog(null);
+  }, [courseDialogBusy]);
+
+  const archiveCourse = useCallback(
+    async (alsoDuplicate: boolean) => {
+      if (!courseDialog || courseDialogBusy) return;
+      const courseId = courseDialog.course.id;
+      setCourseDialogBusy(alsoDuplicate ? 'archiveDuplicate' : 'archive');
+      setCourseDialogError(null);
+      try {
+        const response = await fetch(`/api/courses/${encodeURIComponent(courseId)}/archive`, { method: 'POST' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error ?? 'Failed to archive course.');
+
+        if (alsoDuplicate) {
+          const duplicate = await fetch(`/api/courses/${encodeURIComponent(courseId)}/duplicate`, { method: 'POST' });
+          const duplicatePayload = await duplicate.json().catch(() => ({}));
+          if (!duplicate.ok) {
+            await refreshCourses();
+            throw new Error(
+              `The course was archived, but duplicating it failed: ${duplicatePayload.error ?? 'unknown error'}.`
+            );
+          }
+          router.push(`/courses/${duplicatePayload.course.id}?duplicated=1`);
+          return;
+        }
+
+        await refreshCourses();
+        setCourseDialog(null);
+        setCourseDialogBusy(null);
+      } catch (error) {
+        setCourseDialogError(error instanceof Error ? error.message : 'Failed to archive course.');
+        setCourseDialogBusy(null);
+      }
+    },
+    [courseDialog, courseDialogBusy, refreshCourses, router]
+  );
+
+  const deleteCourse = useCallback(async () => {
+    if (!courseDialog || courseDialogBusy) return;
+    setCourseDialogBusy('delete');
+    setCourseDialogError(null);
+    try {
+      const response = await fetch(`/api/courses/${encodeURIComponent(courseDialog.course.id)}`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({}));
+      if (response.status === 409 && payload.error === 'has_progress') {
+        setCourseDialog({ course: courseDialog.course, mode: 'deleteBlocked' });
+        setCourseDialogBusy(null);
+        return;
+      }
+      if (!response.ok) throw new Error(payload.error ?? 'Failed to delete course.');
+      await refreshCourses();
+      setCourseDialog(null);
+      setCourseDialogBusy(null);
+    } catch (error) {
+      setCourseDialogError(error instanceof Error ? error.message : 'Failed to delete course.');
+      setCourseDialogBusy(null);
+    }
+  }, [courseDialog, courseDialogBusy, refreshCourses]);
+
+  // Unarchiving is harmless and reversible, so it runs without a dialog.
+  const unarchiveCourse = useCallback(
+    async (courseId: string) => {
+      setCourseActionError(null);
+      try {
+        const response = await fetch(`/api/courses/${encodeURIComponent(courseId)}/archive`, { method: 'DELETE' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error ?? 'Failed to unarchive course.');
+        await refreshCourses();
+      } catch (error) {
+        setCourseActionError(error instanceof Error ? error.message : 'Failed to unarchive course.');
+      }
+    },
+    [refreshCourses]
+  );
+
+  // Duplicating from a card shows progress and errors in the duplicate dialog.
+  const startDuplicate = useCallback(
+    (courseId: string) => {
+      setDuplicateError(null);
+      setIsDuplicateOpen(true);
+      void handleDuplicateCourse(courseId);
+    },
+    [handleDuplicateCourse]
+  );
+
+  const instructorMenuItems = useCallback(
+    (course: CreatedCourse): CourseCardMenuItem[] =>
+      course.archivedAt
+        ? [
+            { label: 'Unarchive', icon: 'lucide:archive-restore', onSelect: () => void unarchiveCourse(course.id) },
+            { label: 'Duplicate', icon: 'lucide:copy', onSelect: () => startDuplicate(course.id) },
+            {
+              label: 'Delete',
+              icon: 'lucide:trash-2',
+              danger: true,
+              onSelect: () => openCourseDialog(course, 'delete'),
+            },
+          ]
+        : [
+            { label: 'Edit', icon: 'lucide:pencil', onSelect: () => router.push(`/courses/new?courseId=${course.id}`) },
+            { label: 'Duplicate', icon: 'lucide:copy', onSelect: () => startDuplicate(course.id) },
+            { label: 'Archive', icon: 'lucide:archive', onSelect: () => openCourseDialog(course, 'archive') },
+            {
+              label: 'Delete',
+              icon: 'lucide:trash-2',
+              danger: true,
+              onSelect: () => openCourseDialog(course, 'delete'),
+            },
+          ],
+    [openCourseDialog, router, startDuplicate, unarchiveCourse]
+  );
+
   const handleJoinCourse = useCallback(async () => {
     if (isJoiningCourse) return;
 
@@ -654,14 +837,15 @@ function HomeContent() {
     const isYouTubeThumb =
       imageSrc.includes('ytimg.com') || imageSrc.includes('youtube.com') || imageSrc.includes('img.youtube.com');
     const analytics = dashboardAnalytics?.byCourse?.student?.[course.courseId] ?? {};
+    const archivedAt = course.archivedAt ?? null;
 
     return (
       <Link
         key={course.id}
         href={course.href ?? '#'}
-        className={`${courseStyles.courseCard} ${styles.courseCardWithMetrics}`}
+        className={`${courseStyles.courseCard} ${archivedAt ? styles.courseCardArchived : styles.courseCardWithMetrics}`}
         data-testid="enrolled-course-card"
-        aria-label={`Open ${course.title}`}
+        aria-label={archivedAt ? `Open ${course.title} (archived)` : `Open ${course.title}`}
       >
         <div className={courseStyles.courseMedia}>
           <CourseTileImage
@@ -686,11 +870,12 @@ function HomeContent() {
             }
           />
         </div>
-        <div className={`${courseStyles.courseCardCaption} ${styles.courseCardCaptionSpan}`}>
+        <div className={`${courseStyles.courseCardCaption} ${archivedAt ? '' : styles.courseCardCaptionSpan}`}>
           <h3 className={courseStyles.courseCardTitle}>{course.title}</h3>
+          {archivedAt ? <span className={styles.archivedLabel}>{formatArchivedLabel(archivedAt)}</span> : null}
           <Icon icon="lucide:arrow-up-right" className={courseStyles.courseCardArrow} aria-hidden="true" />
         </div>
-        {!isLoadingDashboardAnalytics ? (
+        {!isLoadingDashboardAnalytics && !archivedAt ? (
           <div className={styles.courseCardMetrics} aria-label={`${course.title} analytics`}>
             <span className={styles.courseCardMetric}>
               <strong>{analytics.lessonsNotStarted ?? 0}</strong>
@@ -720,6 +905,110 @@ function HomeContent() {
       mainClassName={styles.main}
       overlays={
         <>
+          {courseDialog ? (
+            <div
+              className={styles.surveyOverlay}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="course-dialog-title"
+              onClick={closeCourseDialog}
+            >
+              <div className={styles.dupModal} onClick={(event) => event.stopPropagation()}>
+                <div className={styles.modalHeader}>
+                  <div className={styles.modalHeadingGroup}>
+                    <span className={styles.modalIcon} aria-hidden="true">
+                      <Icon icon={courseDialog.mode === 'delete' ? 'lucide:trash-2' : 'lucide:archive'} />
+                    </span>
+                    <div>
+                      <h2 id="course-dialog-title" className={styles.dupHeader}>
+                        {courseDialog.mode === 'archive'
+                          ? `Archive ${courseDialog.course.title}?`
+                          : courseDialog.mode === 'delete'
+                            ? `Delete ${courseDialog.course.title}?`
+                            : 'Archive course instead?'}
+                      </h2>
+                      <p className={styles.dupSubhead}>
+                        {courseDialog.mode === 'delete'
+                          ? 'This permanently removes the course and its content. It cannot be undone.'
+                          : courseDialog.mode === 'deleteBlocked'
+                            ? 'Students have made progress in this course, so it can’t be deleted.'
+                            : 'You can unarchive it at any time.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.modalCloseButton}
+                    aria-label="Close dialog"
+                    onClick={closeCourseDialog}
+                    disabled={courseDialogBusy !== null}
+                  >
+                    <Icon icon="lucide:x" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {courseDialog.mode !== 'delete' ? (
+                  <ul className={styles.archiveEffects}>
+                    <li>
+                      {(() => {
+                        const students = dashboardAnalytics?.byCourse?.instructor?.[courseDialog.course.id]?.students;
+                        return typeof students === 'number'
+                          ? `${students} ${students === 1 ? 'student keeps' : 'students keep'} their badges and can still see them.`
+                          : 'Students keep their badges and can still see them.';
+                      })()}
+                    </li>
+                    <li>Lessons, checkpoints, and assessments close. Nothing in the course can be changed.</li>
+                    <li>Join codes stop working and feedback reminders stop.</li>
+                    <li>The roster, grades, and export stay available to you.</li>
+                  </ul>
+                ) : null}
+
+                {courseDialogError ? <p className={styles.dupError}>{courseDialogError}</p> : null}
+
+                <div className={styles.modalFooter}>
+                  <button
+                    type="button"
+                    className={styles.modalSecondaryButton}
+                    onClick={closeCourseDialog}
+                    disabled={courseDialogBusy !== null}
+                  >
+                    Cancel
+                  </button>
+                  {courseDialog.mode === 'delete' ? (
+                    <button
+                      type="button"
+                      className={styles.modalDangerButton}
+                      onClick={() => void deleteCourse()}
+                      disabled={courseDialogBusy !== null}
+                    >
+                      {courseDialogBusy === 'delete' ? 'Deleting…' : 'Delete course'}
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.modalSecondaryButton}
+                        onClick={() => void archiveCourse(true)}
+                        disabled={courseDialogBusy !== null}
+                      >
+                        {courseDialogBusy === 'archiveDuplicate'
+                          ? 'Archiving…'
+                          : 'Archive and duplicate for a new term'}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.modalPrimaryButton}
+                        onClick={() => void archiveCourse(false)}
+                        disabled={courseDialogBusy !== null}
+                      >
+                        {courseDialogBusy === 'archive' ? 'Archiving…' : 'Archive course'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
           {isDuplicateOpen ? (
             <div className={styles.surveyOverlay} role="dialog" aria-modal="true" aria-label="Duplicate course">
               <div className={styles.dupModal}>
@@ -749,16 +1038,19 @@ function HomeContent() {
                 {duplicateError ? <p className={styles.dupError}>{duplicateError}</p> : null}
 
                 <div className={styles.dupList}>
-                  {createdCourses.length === 0 ? (
+                  {allCreatedCourses.length === 0 ? (
                     <p className={styles.dupSubhead}>You haven&apos;t created any courses to duplicate yet.</p>
                   ) : (
-                    createdCourses.map((course) => (
+                    allCreatedCourses.map((course) => (
                       <div key={course.id} className={styles.dupItem}>
                         <span className={styles.dupItemIdentity}>
                           <span className={styles.dupItemIcon} aria-hidden="true">
                             <Icon icon="lucide:book-open" />
                           </span>
-                          <span className={styles.dupItemTitle}>{course.title}</span>
+                          <span className={styles.dupItemTitle}>
+                            {course.title}
+                            {course.archivedAt ? <span className={styles.dupItemArchived}> · Archived</span> : null}
+                          </span>
                         </span>
                         <button
                           type="button"
@@ -936,51 +1228,58 @@ function HomeContent() {
               { id: 'enrolled', label: 'Student', icon: 'lucide:user-round', count: enrolledCourseCards.length },
               { id: 'checker', label: 'Checker', icon: 'lucide:shield-check', count: checkerEnrollments.length },
               { id: 'instructor', label: 'Instructor', icon: 'lucide:graduation-cap', count: createdCourses.length },
+              { id: 'archived', label: 'Archived', icon: 'lucide:archive', count: archivedCount },
             ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              id={`course-tab-${tab.id}`}
-              aria-selected={activeCourseTab === tab.id}
-              aria-controls={`course-panel-${tab.id}`}
-              className={`${styles.courseTab} ${activeCourseTab === tab.id ? styles.courseTabActive : ''}`}
-              onClick={() => selectCourseTab(tab.id)}
-            >
-              <Icon icon={tab.icon} className={styles.courseTabIcon} aria-hidden="true" />
-              <span>{tab.label}</span>
-              <span className={styles.courseTabCount}>{isLoadingRoles ? '—' : tab.count}</span>
-            </button>
-          ))}
+          )
+            .filter((tab) => tab.id !== 'archived' || archivedCount > 0)
+            .map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`course-tab-${tab.id}`}
+                aria-selected={courseTab === tab.id}
+                aria-controls={`course-panel-${tab.id}`}
+                className={`${styles.courseTab} ${courseTab === tab.id ? styles.courseTabActive : ''}`}
+                onClick={() => selectCourseTab(tab.id)}
+              >
+                <Icon icon={tab.icon} className={styles.courseTabIcon} aria-hidden="true" />
+                <span>{tab.label}</span>
+                <span className={styles.courseTabCount}>{isLoadingRoles ? '—' : tab.count}</span>
+              </button>
+            ))}
         </div>
 
         <div
           className={styles.coursePanel}
           role="tabpanel"
-          id={`course-panel-${activeCourseTab}`}
-          aria-labelledby={`course-tab-${activeCourseTab}`}
+          id={`course-panel-${courseTab}`}
+          aria-labelledby={`course-tab-${courseTab}`}
         >
           <div className={styles.coursePanelHeader}>
             <div>
               <h2 className={styles.coursePanelTitle}>
-                {activeCourseTab === 'instructor'
+                {courseTab === 'instructor'
                   ? 'Courses you teach'
-                  : activeCourseTab === 'enrolled'
+                  : courseTab === 'enrolled'
                     ? 'Courses you take'
-                    : 'Courses you review'}
+                    : courseTab === 'archived'
+                      ? 'Archived courses'
+                      : 'Courses you review'}
               </h2>
               <p className={styles.coursePanelDescription}>
-                {activeCourseTab === 'instructor'
+                {courseTab === 'instructor'
                   ? 'Create, organize, and manage your course content.'
-                  : activeCourseTab === 'enrolled'
+                  : courseTab === 'enrolled'
                     ? 'Continue learning in courses where you are enrolled.'
-                    : 'Open courses where you support assessment and feedback.'}
+                    : courseTab === 'archived'
+                      ? 'Past courses are read-only. Students keep the badges they earned.'
+                      : 'Open courses where you support assessment and feedback.'}
               </p>
             </div>
 
             <div className={styles.courseActions}>
-              {activeCourseTab === 'instructor' ? (
+              {courseTab === 'instructor' ? (
                 <>
                   <Link href="/courses/new" className={styles.primaryCourseAction} data-testid="add-course-card">
                     <Icon icon="lucide:plus" aria-hidden="true" />
@@ -998,12 +1297,12 @@ function HomeContent() {
                     Duplicate
                   </button>
                 </>
-              ) : (
+              ) : courseTab === 'archived' ? null : (
                 <button
                   type="button"
                   className={styles.primaryCourseAction}
-                  data-testid={activeCourseTab === 'enrolled' ? 'join-course-card' : undefined}
-                  onClick={() => openJoinModal(activeCourseTab === 'checker' ? 'checker' : 'student')}
+                  data-testid={courseTab === 'enrolled' ? 'join-course-card' : undefined}
+                  onClick={() => openJoinModal(courseTab === 'checker' ? 'checker' : 'student')}
                 >
                   <Icon icon="lucide:log-in" aria-hidden="true" />
                   Join course
@@ -1017,14 +1316,20 @@ function HomeContent() {
               Action items could not be loaded. Your course list is still available.
             </p>
           ) : null}
+          {courseActionError ? (
+            <p className={styles.analyticsError} role="alert">
+              {courseActionError}
+            </p>
+          ) : null}
 
-          {activeCourseTab === 'instructor' ? (
+          {courseTab === 'instructor' ? (
             <>
               <div className={styles.myCoursesGrid} data-testid="created-courses-grid">
                 {createdCourses.map((course) => (
                   <CreatedCourseCard
                     key={course.id}
                     course={course}
+                    menuItems={instructorMenuItems(course)}
                     metrics={
                       isLoadingDashboardAnalytics
                         ? undefined
@@ -1063,7 +1368,7 @@ function HomeContent() {
             </>
           ) : null}
 
-          {activeCourseTab === 'enrolled' ? (
+          {courseTab === 'enrolled' ? (
             isLoadingEnrolled ? (
               <div className={styles.courseEmptyState}>Loading enrolled courses…</div>
             ) : enrolledError ? (
@@ -1082,7 +1387,7 @@ function HomeContent() {
             )
           ) : null}
 
-          {activeCourseTab === 'checker' ? (
+          {courseTab === 'checker' ? (
             <>
               {checkerEnrollments.length > 0 ? (
                 <div className={styles.myCoursesGrid} data-testid="checker-courses-grid">
@@ -1126,6 +1431,49 @@ function HomeContent() {
                 </div>
               ) : null}
             </>
+          ) : null}
+
+          {courseTab === 'archived' ? (
+            <div className={styles.archivedGroups}>
+              {archivedCreatedCourses.length > 0 ? (
+                <section aria-labelledby="archived-teaching-heading">
+                  <h3 id="archived-teaching-heading" className={styles.archivedGroupTitle}>
+                    As instructor
+                  </h3>
+                  <div className={styles.myCoursesGrid} data-testid="archived-created-courses-grid">
+                    {archivedCreatedCourses.map((course) => (
+                      <CreatedCourseCard key={course.id} course={course} menuItems={instructorMenuItems(course)} />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              {archivedCheckerEnrollments.length > 0 ? (
+                <section aria-labelledby="archived-checking-heading">
+                  <h3 id="archived-checking-heading" className={styles.archivedGroupTitle}>
+                    As checker
+                  </h3>
+                  <div className={styles.myCoursesGrid}>
+                    {archivedCheckerEnrollments.map((enrollment) => (
+                      <CreatedCourseCard
+                        key={enrollment.id}
+                        course={enrollment.course}
+                        href={`/courses/${enrollment.course.id}?view=checker`}
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              {archivedEnrolledCourseCards.length > 0 ? (
+                <section aria-labelledby="archived-taking-heading">
+                  <h3 id="archived-taking-heading" className={styles.archivedGroupTitle}>
+                    As student
+                  </h3>
+                  <div className={styles.myCoursesGrid}>
+                    {archivedEnrolledCourseCards.map(renderEnrolledCourseCard)}
+                  </div>
+                </section>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </section>
