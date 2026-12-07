@@ -4,6 +4,7 @@ import { CourseRole, Prisma, SurveyContext } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { normalizeEmail } from '@/lib/text/email';
 import prisma from '@/lib/prisma';
+import { canCreateCourse, COURSE_CREATION_FORBIDDEN_MESSAGE } from '@/lib/courses/courseCreators';
 
 export async function POST(_req: NextRequest, context: { params: Promise<{ courseId: string }> }) {
   try {
@@ -17,6 +18,11 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ cours
 
     if (!courseId) {
       return NextResponse.json({ error: 'Course id is required.' }, { status: 400 });
+    }
+
+    // Duplicating creates a new course, so it follows the same allowlist.
+    if (!canCreateCourse(email)) {
+      return NextResponse.json({ error: COURSE_CREATION_FORBIDDEN_MESSAGE }, { status: 403 });
     }
 
     const creator = await prisma.user.findUnique({

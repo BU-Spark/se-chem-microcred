@@ -188,6 +188,7 @@ describe('Courses Page', () => {
           ok: true,
           json: async () => ({
             user: { name: 'Student Demo', email: 'student@example.edu' },
+            canCreateCourse: true,
             created: {
               count: 2,
               courses: [
@@ -416,6 +417,7 @@ describe('Courses Page', () => {
           ok: true,
           json: async () => ({
             user: { name: 'Student Demo', email: 'student@example.edu' },
+            canCreateCourse: true,
             created: { count: 0, courses: [] },
             enrolled: { count: 0, enrollments: [] },
             checker: { count: 0, enrollments: [] },
@@ -559,6 +561,30 @@ describe('Courses Page', () => {
       credentials: 'include',
     });
   });
+  it('hides create and duplicate controls when the account is not a course creator', async () => {
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input) !== '/api/courses/mine') return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, canCreateCourse: false }) };
+    });
+    renderCourses();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Instructor/ }));
+    expect(await screen.findByText('Created Course 1')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create course' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Created Course 1' }));
+    const menu = screen.getByRole('menu', { name: 'Actions for Created Course 1' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual(['Edit', 'Archive', 'Delete']);
+  });
+
   describe('archived courses (issue #309)', () => {
     const ARCHIVED_AT = '2026-12-01T12:00:00.000Z';
 

@@ -295,6 +295,8 @@ function HomeContent() {
     error: fetchError,
     mutate: refreshCourses,
   } = useMyCourses(isLoaded && isSignedIn);
+  // Hidden until confirmed, so non-allowlisted users never see a create button flash in.
+  const canCreateCourse = myCourses?.canCreateCourse ?? false;
   const {
     data: dashboardAnalytics,
     isLoading: isLoadingDashboardAnalytics,
@@ -757,16 +759,19 @@ function HomeContent() {
   );
 
   const instructorMenuItems = useCallback(
-    (course: CreatedCourse): CourseCardMenuItem[] =>
-      course.archivedAt
+    (course: CreatedCourse): CourseCardMenuItem[] => {
+      const duplicate: CourseCardMenuItem[] = canCreateCourse
+        ? [{ label: 'Duplicate', icon: 'lucide:copy', onSelect: () => startDuplicate(course.id) }]
+        : [];
+      return course.archivedAt
         ? [
             // No Delete while archived: unarchive first (the API refuses it too).
             { label: 'Unarchive', icon: 'lucide:archive-restore', onSelect: () => void unarchiveCourse(course.id) },
-            { label: 'Duplicate', icon: 'lucide:copy', onSelect: () => startDuplicate(course.id) },
+            ...duplicate,
           ]
         : [
             { label: 'Edit', icon: 'lucide:pencil', onSelect: () => router.push(`/courses/new?courseId=${course.id}`) },
-            { label: 'Duplicate', icon: 'lucide:copy', onSelect: () => startDuplicate(course.id) },
+            ...duplicate,
             { label: 'Archive', icon: 'lucide:archive', onSelect: () => openCourseDialog(course, 'archive') },
             {
               label: 'Delete',
@@ -774,8 +779,9 @@ function HomeContent() {
               danger: true,
               onSelect: () => openCourseDialog(course, 'delete'),
             },
-          ],
-    [openCourseDialog, router, startDuplicate, unarchiveCourse]
+          ];
+    },
+    [canCreateCourse, openCourseDialog, router, startDuplicate, unarchiveCourse]
   );
 
   const handleJoinCourse = useCallback(async () => {
@@ -980,16 +986,18 @@ function HomeContent() {
                     </button>
                   ) : (
                     <>
-                      <button
-                        type="button"
-                        className={styles.modalSecondaryButton}
-                        onClick={() => void archiveCourse(true)}
-                        disabled={courseDialogBusy !== null}
-                      >
-                        {courseDialogBusy === 'archiveDuplicate'
-                          ? 'Archiving…'
-                          : 'Archive and duplicate for a new term'}
-                      </button>
+                      {canCreateCourse ? (
+                        <button
+                          type="button"
+                          className={styles.modalSecondaryButton}
+                          onClick={() => void archiveCourse(true)}
+                          disabled={courseDialogBusy !== null}
+                        >
+                          {courseDialogBusy === 'archiveDuplicate'
+                            ? 'Archiving…'
+                            : 'Archive and duplicate for a new term'}
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className={styles.modalPrimaryButton}
@@ -1275,23 +1283,25 @@ function HomeContent() {
 
             <div className={styles.courseActions}>
               {courseTab === 'instructor' ? (
-                <>
-                  <Link href="/courses/new" className={styles.primaryCourseAction} data-testid="add-course-card">
-                    <Icon icon="lucide:plus" aria-hidden="true" />
-                    Create course
-                  </Link>
-                  <button
-                    type="button"
-                    className={styles.secondaryCourseAction}
-                    onClick={() => {
-                      setDuplicateError(null);
-                      setIsDuplicateOpen(true);
-                    }}
-                  >
-                    <Icon icon="lucide:copy" aria-hidden="true" />
-                    Duplicate
-                  </button>
-                </>
+                canCreateCourse ? (
+                  <>
+                    <Link href="/courses/new" className={styles.primaryCourseAction} data-testid="add-course-card">
+                      <Icon icon="lucide:plus" aria-hidden="true" />
+                      Create course
+                    </Link>
+                    <button
+                      type="button"
+                      className={styles.secondaryCourseAction}
+                      onClick={() => {
+                        setDuplicateError(null);
+                        setIsDuplicateOpen(true);
+                      }}
+                    >
+                      <Icon icon="lucide:copy" aria-hidden="true" />
+                      Duplicate
+                    </button>
+                  </>
+                ) : null
               ) : courseTab === 'archived' ? null : (
                 <button
                   type="button"

@@ -90,6 +90,11 @@ SUPPORT_EMAIL="support-inbox@example.edu"     # inbox that gets every ticket + a
 SUPPORT_EMAIL_FROM="Checkd Support <support@your-domain>"  # sender for support emails; must be on a Resend-verified domain. Falls back to EMAIL_FROM
 GITHUB_SUPPORT_TOKEN="github_pat_..."         # fine-grained PAT, Issues: read & write on this repo only
 # GITHUB_SUPPORT_REPO="BU-Spark/se-chem-microcred"  # override the target repo (defaults to this one)
+
+# Production only: who may create (or duplicate) courses. Comma-separated.
+# Omit in local dev and staging, where anyone signed in can create courses.
+# Editing existing courses is not affected.
+COURSE_CREATOR_EMAILS="prof@bu.edu,another-prof@bu.edu"
 ```
 
 Get Clerk keys by creating a project at https://clerk.com/ and copying the Publishable and Secret keys.

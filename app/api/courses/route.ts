@@ -6,6 +6,7 @@ import prisma from '@/lib/prisma';
 import { uniqueSections, unifySectionSpellings } from '@/lib/sections';
 import { normalizeEmail } from '@/lib/text/email';
 import { normalizeReminderInterval } from '@/lib/reminders/settings';
+import { canCreateCourse, COURSE_CREATION_FORBIDDEN_MESSAGE } from '@/lib/courses/courseCreators';
 
 type CreateOrUpdateCoursePayload = {
   id?: string;
@@ -101,6 +102,11 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as CreateOrUpdateCoursePayload;
 
     const courseId = normalizeString(body.id);
+
+    // No id means a new course, which only allowlisted accounts may create. Edits are unaffected.
+    if (!courseId && !canCreateCourse(creatorEmail)) {
+      return NextResponse.json({ error: COURSE_CREATION_FORBIDDEN_MESSAGE }, { status: 403 });
+    }
     const requestedCode = normalizeCourseCode(body.code);
     const title = normalizeString(body.title);
     const description = normalizeString(body.description);

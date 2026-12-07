@@ -5,6 +5,7 @@ import {
   fetchEnrolledCourses,
 } from '@/app/api/courses/lib/course-queries';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
+import { canCreateCourse } from '@/lib/courses/courseCreators';
 
 /**
  * Consolidated endpoint that returns the signed-in user's created, enrolled, and
@@ -35,6 +36,8 @@ export async function GET() {
     return NextResponse.json(
       {
         user,
+        // Lets the client hide the create/duplicate controls; the API enforces it either way.
+        canCreateCourse: canCreateCourse(user.email),
         created: {
           count: createdCourses.length,
           courses: createdCourses,

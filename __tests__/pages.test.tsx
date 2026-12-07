@@ -138,6 +138,7 @@ beforeEach(() => {
         ok: true,
         json: async () => ({
           user: { name: 'Student Demo', email: 'student@example.edu' },
+          canCreateCourse: true,
           created: {
             count: 1,
             courses: [

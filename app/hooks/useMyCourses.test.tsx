@@ -4,6 +4,7 @@ import { SWRTestProvider } from './test-utils';
 import { useMyCourses, type MyCoursesResponse } from './useMyCourses';
 
 const coursesResponse: MyCoursesResponse = {
+  canCreateCourse: true,
   user: { name: 'Student Demo', email: 'student@example.edu' },
   created: { count: 1, courses: [{ id: 'created-1' }] },
   enrolled: { count: 1, enrollments: [{ id: 'enrolled-1' }] },
