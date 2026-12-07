@@ -9,11 +9,8 @@ export const COURSE_ARCHIVED_ERROR = 'course_archived';
 
 // 409 rather than 403/404: the course exists and the caller may see it, it just
 // can't change. Clients key off `error` to show the "archived" banner.
-export function courseArchivedResponse() {
-  return NextResponse.json(
-    { error: COURSE_ARCHIVED_ERROR, message: 'This course is archived and is read-only.' },
-    { status: 409 }
-  );
+export function courseArchivedResponse(message = 'This course is archived and is read-only.') {
+  return NextResponse.json({ error: COURSE_ARCHIVED_ERROR, message }, { status: 409 });
 }
 
 export async function isCourseArchived(courseId: string) {

@@ -37,6 +37,7 @@ const mockTx = {
 const mockPrisma = {
   user: { findUnique: jest.fn() },
   badge: { findMany: jest.fn() },
+  badgeRequirement: { findFirst: async () => null },
   badgeRelation: { findMany: jest.fn(async (): Promise<unknown[]> => []) },
   $transaction: jest.fn((callback) => callback(mockTx)),
   __tx: mockTx,
@@ -57,6 +58,11 @@ jest.mock('../lib/prisma', () => ({
 }));
 
 const mockCurrentUser = currentUser as jest.MockedFunction<typeof currentUser>;
+
+// Issue #309: copies used by an archived course are excluded from family sync.
+const FROZEN_COPY = {
+  requirements: { some: { lesson: { is: { course: { archivedAt: { not: null } } } } } },
+};
 
 function buildRequest(body: unknown) {
   return new NextRequest('http://localhost/api/badges', {
@@ -659,7 +665,7 @@ describe('badge creation API', () => {
       expect.objectContaining({
         where: {
           OR: [{ id: 'badge-1' }, { sourceBadgeId: 'badge-1' }],
-          NOT: { id: 'badge-1' },
+          NOT: [{ id: 'badge-1' }, FROZEN_COPY],
         },
         data: expect.objectContaining({
           name: 'Updated Badge',
@@ -750,7 +756,7 @@ describe('badge creation API', () => {
       expect.objectContaining({
         where: {
           OR: [{ id: 'badge-1' }, { sourceBadgeId: 'badge-1' }],
-          NOT: { id: 'badge-1' },
+          NOT: [{ id: 'badge-1' }, FROZEN_COPY],
         },
       })
     );
@@ -758,7 +764,7 @@ describe('badge creation API', () => {
       expect.objectContaining({
         where: {
           OR: [{ id: 'badge-1' }, { sourceBadgeId: 'badge-1' }],
-          NOT: { id: 'badge-1' },
+          NOT: [{ id: 'badge-1' }, FROZEN_COPY],
         },
       })
     );

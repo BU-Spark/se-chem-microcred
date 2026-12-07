@@ -205,10 +205,12 @@ export async function findCoursesMissingPrereqs(
 ): Promise<CourseMissingPrereqs[]> {
   if (prereqs.length === 0) return [];
 
+  // Archived courses are read-only (issue #309): nobody there can start a badge,
+  // so a missing prerequisite can't lock anyone out.
   const placements = await db.badgeRequirement.findMany({
     where: {
       badge: { OR: [{ id: rootId }, { sourceBadgeId: rootId }] },
-      lesson: { isNot: null },
+      lesson: { is: { course: { archivedAt: null } } },
     },
     select: { lesson: { select: { course: { select: { id: true, title: true } } } } },
   });

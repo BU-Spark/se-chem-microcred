@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { BadgeStatus, EnrollmentStatus, Prisma } from '@prisma/client';
 import { currentUser } from '@clerk/nextjs/server';
 
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import { fetchUserByEmail } from '@/app/api/courses/lib/course-queries';
 import { normalizeCheckpointQuestion } from '@/lib/checkpointQuestions';
 import { answerTextFromResponse } from '@/lib/checkpointAnswers';
@@ -818,6 +819,10 @@ export async function POST(
     }
     const { email, courseId, studentId, badgeId } = access;
 
+    // Issue #309: no grading or instructor actions in an archived course.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
+
     const body = normalizeAssessmentPayload(await req.json().catch(() => null));
 
     if (!body) {
@@ -1257,6 +1262,10 @@ export async function PATCH(
       return access.error;
     }
     const { email, courseId, studentId, badgeId } = access;
+
+    // Issue #309: no grading or instructor actions in an archived course.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     const rawBody = (await req.json().catch(() => null)) ?? {};
 

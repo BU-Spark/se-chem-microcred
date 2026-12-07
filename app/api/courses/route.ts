@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { CourseContactType, CourseRole, Prisma } from '@prisma/client';
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import prisma from '@/lib/prisma';
 import { uniqueSections, unifySectionSpellings } from '@/lib/sections';
 import { normalizeEmail } from '@/lib/text/email';
@@ -109,6 +110,12 @@ export async function POST(req: NextRequest) {
 
     if (!title) {
       return badRequest('Course title is required.');
+    }
+
+    // Issue #309: an archived course can't be edited (creating a new one is unaffected).
+    if (courseId) {
+      const archived = await assertCourseActive(courseId);
+      if (archived) return archived;
     }
 
     const contacts = (body.contacts ?? []).map((contact) => ({

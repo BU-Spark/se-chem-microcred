@@ -39,7 +39,7 @@ const mockTx = {
 jest.mock('../lib/prisma', () => ({
   __esModule: true,
   default: {
-    course: { findFirst: jest.fn() },
+    course: { findFirst: jest.fn(), findUnique: async () => ({ archivedAt: null }) },
     badgeRequirement: { findMany: jest.fn() },
     studentBadge: { update: jest.fn() },
     $transaction: jest.fn(),

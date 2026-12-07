@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server';
 import { normalizeEmail } from '@/lib/text/email';
 
 import { fetchUserByEmail } from '@/app/api/courses/lib/course-queries';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import prisma from '@/lib/prisma';
 
 function normalizeId(value?: string | null) {
@@ -51,6 +52,19 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ badg
       select: { id: true },
     });
     const badgeIds = family.map((badge) => badge.id);
+
+    // Issue #309: deleting the family would also delete students' progress in
+    // archived courses, which archiving promises to keep. Refuse while any copy
+    // is used in an archived course.
+    const archivedUse = await prisma.badgeRequirement.findFirst({
+      where: { badgeId: { in: badgeIds }, lesson: { course: { archivedAt: { not: null } } } },
+      select: { id: true },
+    });
+    if (archivedUse) {
+      return courseArchivedResponse(
+        'This badge is used in an archived course. Unarchive or delete that course before deleting the badge.'
+      );
+    }
 
     const prompts = await prisma.surveyPrompt.findMany({
       where: { badgeId: { in: badgeIds } },

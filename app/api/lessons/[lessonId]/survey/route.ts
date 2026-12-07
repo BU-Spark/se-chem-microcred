@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { LessonStatus, SurveyContext } from '@prisma/client';
 import prisma from '../../../../../lib/prisma';
 import { isValidRating } from '../../../../../lib/surveyRatings';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 
 type RouteContext = {
   params: Promise<{
@@ -50,7 +51,10 @@ export async function POST(request: Request, context: RouteContext) {
 
   const [user, lesson] = await Promise.all([
     prisma.user.findUnique({ where: { email }, select: { id: true } }),
-    prisma.lesson.findUnique({ where: { id: lessonId }, select: { id: true, title: true } }),
+    prisma.lesson.findUnique({
+      where: { id: lessonId },
+      select: { id: true, title: true, course: { select: { archivedAt: true } } },
+    }),
   ]);
 
   if (!user) {
@@ -59,6 +63,11 @@ export async function POST(request: Request, context: RouteContext) {
 
   if (!lesson) {
     return NextResponse.json({ error: 'Lesson not found.' }, { status: 404 });
+  }
+
+  // Issue #309: archived courses are read-only.
+  if (lesson.course?.archivedAt) {
+    return courseArchivedResponse();
   }
 
   const progress = await prisma.lessonProgress.findUnique({

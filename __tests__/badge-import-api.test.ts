@@ -25,6 +25,7 @@ const mockTx = {
 
 const mockPrisma = {
   user: { findUnique: jest.fn() },
+  course: { findUnique: async () => ({ archivedAt: null }) },
   $transaction: jest.fn((callback) => callback(mockTx)),
   __tx: mockTx,
 };

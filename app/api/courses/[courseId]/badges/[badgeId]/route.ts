@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import { fetchUserByEmail } from '@/app/api/courses/lib/course-queries';
 import prisma from '@/lib/prisma';
 import { normalizeEmail } from '@/lib/text/email';
@@ -36,6 +37,10 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ cour
     if (!badgeId) {
       return NextResponse.json({ error: 'Badge id is required' }, { status: 400 });
     }
+
+    // Issue #309: archived courses are read-only.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     const user = await fetchUserByEmail(email);
 
@@ -151,6 +156,10 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ cours
     if (!badgeId) {
       return NextResponse.json({ error: 'Badge id is required' }, { status: 400 });
     }
+
+    // Issue #309: archived courses are read-only.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     let body: { availableOn?: string | null; closesOn?: string | null; neverCloses?: boolean };
     try {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CourseRole, Prisma } from '@prisma/client';
 
 import { matchExistingSections, unknownSectionsMessage } from '@/app/api/courses/lib/course-sections';
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import prisma from '@/lib/prisma';
 
@@ -41,6 +42,10 @@ export async function POST(req: NextRequest, context: { params: Promise<{ course
     if (!courseId || (role !== CourseRole.STUDENT && role !== CourseRole.CHECKER)) {
       return NextResponse.json({ error: 'A course and valid roster role are required.' }, { status: 400 });
     }
+
+    // Issue #309: archived courses are read-only.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     const course = await prisma.course.findUnique({
       where: { id: courseId },

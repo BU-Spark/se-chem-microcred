@@ -8,6 +8,7 @@ import { evaluateCheckpointAttempt } from '../../../../../lib/checkpointGrading'
 import { readQuestionFeedbackSource } from '../../../../../lib/checkpointFeedback';
 import { findLessonPrerequisiteLock, prerequisiteLockResponseBody } from '@/lib/badges/badge-relations.service';
 import { isLessonClosed } from '../../../../../lib/badgeAvailability';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 
 interface AttemptRequestBody {
   email?: string;
@@ -64,6 +65,7 @@ export async function POST(request: Request, context: RouteContext) {
         lesson: {
           include: {
             badgeRequirements: { select: { badge: { select: { closesOn: true, neverCloses: true } } } },
+            course: { select: { archivedAt: true } },
           },
         },
       },
@@ -95,6 +97,12 @@ export async function POST(request: Request, context: RouteContext) {
       questions: evaluation.map((entry) => ({ ...entry, feedback: null })),
       practice: true,
     });
+  }
+
+  // Issue #309: archived courses are read-only. Practice runs above save nothing,
+  // so students can still review; graded attempts are refused.
+  if (checkpoint.lesson.course?.archivedAt) {
+    return courseArchivedResponse();
   }
 
   if (

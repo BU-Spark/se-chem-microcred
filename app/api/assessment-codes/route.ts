@@ -2,6 +2,7 @@ import { BadgeStatus, Prisma } from '@prisma/client';
 import { randomInt } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import { syncLessonBadgesForStudent } from '@/lib/badgeProgress';
 import { isCoolingDown } from '@/lib/badgeState';
@@ -97,6 +98,7 @@ export async function POST(req: NextRequest) {
       },
       select: {
         id: true,
+        archivedAt: true,
         lessons: {
           where: {
             badgeRequirements: {
@@ -113,6 +115,11 @@ export async function POST(req: NextRequest) {
         { error: 'Badge is not available for this student in the requested course.' },
         { status: 403 }
       );
+    }
+
+    // Issue #309: no new assessments in an archived course.
+    if (courseBadge.archivedAt) {
+      return courseArchivedResponse();
     }
 
     if (courseBadge.lessons.length > 0) {
