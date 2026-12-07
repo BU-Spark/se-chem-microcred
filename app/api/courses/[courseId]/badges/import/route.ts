@@ -4,6 +4,7 @@ import { normalizeEmail } from '@/lib/text/email';
 import { ImportBadgePayload } from '@/lib/badges/types';
 import { normalizeString } from '@/lib/checkpoints/normalizeWrite';
 import prisma from '@/lib/prisma';
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 
 import { executeBadgeImportTx } from '@/lib/badges/badge-import.service';
 import { reconcileCourses } from '@/lib/badges/badge-satisfaction.service';
@@ -28,6 +29,10 @@ export async function POST(req: NextRequest, context: { params: Promise<{ course
     if (!courseId) {
       return NextResponse.json({ error: 'Course id is required.' }, { status: 400 });
     }
+
+    // Issue #309: archived courses are read-only.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     const creator = await prisma.user.findUnique({
       where: { email },

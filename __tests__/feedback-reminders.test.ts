@@ -76,7 +76,7 @@ describe('runFeedbackReminders', () => {
     const summary = await runFeedbackReminders(NOW);
 
     expect(mockPrisma.course.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { settings: { feedbackRemindersEnabled: true } } })
+      expect.objectContaining({ where: { archivedAt: null, settings: { feedbackRemindersEnabled: true } } })
     );
     expect(summary.coursesChecked).toBe(0);
     expect(mockSendEmails).not.toHaveBeenCalled();

@@ -11,6 +11,7 @@ import { isInstructor } from '@/lib/roles';
 import { isBadgeClosed } from '@/lib/badgeAvailability';
 import { localDayEndIso, localDayStartIso, toLocalDateInput } from '@/lib/localDates';
 
+import { Icon } from '@iconify/react';
 import { CourseBlastModal } from './CourseBlastModal';
 import RangeCalendar from '@/app/badge_creation/components/RangeCalendar';
 import { youtubeUrlFromSummary } from '@/lib/video';
@@ -185,6 +186,10 @@ export default function CreatedCourseDetailPage() {
   const [assessmentCodeError, setAssessmentCodeError] = useState('');
   // MVP test-cleanup affordance (remove before handoff).
   const [isDeleting, setIsDeleting] = useState(false);
+  // Issue #309: set when the API refuses the delete because students have made
+  // progress; the dialog then offers Archive instead.
+  const [deleteBlockedByProgress, setDeleteBlockedByProgress] = useState(false);
+  const [isArchiving, setIsArchiving] = useState(false);
   const [isImportPanelOpen, setIsImportPanelOpen] = useState(false);
   const [badgeLibrary, setBadgeLibrary] = useState<BadgeLibraryItem[]>([]);
   const [selectedImportBadgeId, setSelectedImportBadgeId] = useState('');
@@ -244,12 +249,53 @@ export default function CreatedCourseDetailPage() {
     try {
       const response = await fetch(`/api/courses/${encodeURIComponent(data.course.id)}`, { method: 'DELETE' });
       const payload = await response.json().catch(() => ({}));
+      if (response.status === 409 && payload.error === 'has_progress') {
+        setDeleteBlockedByProgress(true);
+        setIsDeleting(false);
+        return;
+      }
       if (!response.ok) throw new Error(payload.error ?? 'Failed to delete course.');
       setIsDeleteCourseOpen(false);
       router.replace('/');
     } catch (err) {
       setIsDeleting(false);
       window.alert(err instanceof Error ? err.message : 'Failed to delete course.');
+    }
+  };
+
+  const openDeleteCourse = () => {
+    setDeleteBlockedByProgress(false);
+    setIsDeleteCourseOpen(true);
+  };
+
+  const handleArchiveCourse = async () => {
+    if (!data?.course || isArchiving) return;
+    setIsArchiving(true);
+    try {
+      const response = await fetch(`/api/courses/${encodeURIComponent(data.course.id)}/archive`, { method: 'POST' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? 'Failed to archive course.');
+      setIsDeleteCourseOpen(false);
+      router.replace('/');
+    } catch (err) {
+      setIsArchiving(false);
+      window.alert(err instanceof Error ? err.message : 'Failed to archive course.');
+    }
+  };
+
+  const [isUnarchiving, setIsUnarchiving] = useState(false);
+  const handleUnarchiveCourse = async () => {
+    if (!data?.course || isUnarchiving) return;
+    setIsUnarchiving(true);
+    try {
+      const response = await fetch(`/api/courses/${encodeURIComponent(data.course.id)}/archive`, { method: 'DELETE' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error ?? 'Failed to unarchive course.');
+      await refresh();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'Failed to unarchive course.');
+    } finally {
+      setIsUnarchiving(false);
     }
   };
 
@@ -347,6 +393,10 @@ export default function CreatedCourseDetailPage() {
   const isInstructorFlag = isInstructor(viewerRole) && !isCheckerView;
   const canAssess = isCheckerView && viewerRole !== 'STUDENT';
   const isStudent = viewerRole === 'STUDENT';
+  // Issue #309: an archived course is read-only; editing, assessing and
+  // messaging controls are hidden (the API refuses them anyway).
+  const archivedAt = course?.archivedAt ?? null;
+  const isArchived = Boolean(archivedAt);
 
   // The role this page is presenting as: an instructor previewing with
   // ?view=checker sees the checker's surface, messaging included.
@@ -354,7 +404,9 @@ export default function CreatedCourseDetailPage() {
   // Checkers may message only while the course allows it; the send route
   // enforces the same rule independently.
   const canSendMessages =
-    effectiveRole === 'INSTRUCTOR' || (effectiveRole === 'CHECKER' && course?.settings?.allowCheckerMessages === true);
+    !isArchived &&
+    (effectiveRole === 'INSTRUCTOR' ||
+      (effectiveRole === 'CHECKER' && course?.settings?.allowCheckerMessages === true));
   const displayName = isInstructorFlag ? course?.createdBy?.name || '' : user?.fullName || '';
 
   const studentCount = useMemo(
@@ -489,7 +541,7 @@ export default function CreatedCourseDetailPage() {
   const settingsModalRef = useFocusTrap<HTMLDivElement>(Boolean(badgePendingEdit), closeBadgeSettings);
   const assessmentModalRef = useFocusTrap<HTMLDivElement>(isAssessmentCodeOpen, closeAssessmentCodeModal);
   const deleteCourseModalRef = useFocusTrap<HTMLDivElement>(isDeleteCourseOpen, () => {
-    if (!isDeleting) setIsDeleteCourseOpen(false);
+    if (!isDeleting && !isArchiving) setIsDeleteCourseOpen(false);
   });
   const reviewDatesModalRef = useFocusTrap<HTMLDivElement>(isReviewDatesOpen, () => setIsReviewDatesOpen(false));
 
@@ -580,6 +632,37 @@ export default function CreatedCourseDetailPage() {
 
           {!isLoading && !error && course ? (
             <>
+              {archivedAt ? (
+                <div className={styles.archivedBanner} role="status">
+                  <span className={styles.archivedBannerIcon} aria-hidden="true">
+                    <Icon icon="lucide:archive" />
+                  </span>
+                  <p>
+                    <strong>
+                      This course was archived on{' '}
+                      {new Date(archivedAt).toLocaleDateString('en-US', {
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                      })}
+                      .
+                    </strong>{' '}
+                    {isStudent
+                      ? 'You can still see your badges, but lessons and assessments are closed.'
+                      : 'It is read-only: the roster, grades, and export are still available.'}
+                  </p>
+                  {isInstructorFlag ? (
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={handleUnarchiveCourse}
+                      disabled={isUnarchiving}
+                    >
+                      {isUnarchiving ? 'Unarchiving…' : 'Unarchive'}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <section className={styles.heroCard}>
                 <div className={styles.heroInfo}>
                   <div className={styles.overviewLead}>
@@ -603,13 +686,13 @@ export default function CreatedCourseDetailPage() {
                       <strong>{studentCount}</strong>
                       <span>Students</span>
                     </p>
-                    {isInstructorFlag && course.code ? (
+                    {isInstructorFlag && !isArchived && course.code ? (
                       <p className={styles.statLine}>
                         <strong className={styles.courseCode}>{course.code}</strong>
                         <span>Course code</span>
                       </p>
                     ) : null}
-                    {isInstructorFlag && course.checkerCode ? (
+                    {isInstructorFlag && !isArchived && course.checkerCode ? (
                       <p className={styles.statLine}>
                         <strong className={styles.courseCode}>{course.checkerCode}</strong>
                         <span>Checker code</span>
@@ -632,12 +715,12 @@ export default function CreatedCourseDetailPage() {
                         >
                           View Roster
                         </Link>
-                        {canAssess ? (
+                        {canAssess && !isArchived ? (
                           <button type="button" className={styles.primaryButton} onClick={openAssessmentCodeModal}>
                             Assess Student
                           </button>
                         ) : null}
-                        {isInstructorFlag ? (
+                        {isInstructorFlag && !isArchived ? (
                           <button
                             type="button"
                             className={styles.primaryButton}
@@ -652,13 +735,15 @@ export default function CreatedCourseDetailPage() {
                       </div>
                       {isInstructorFlag ? (
                         <div className={styles.actionGroup}>
-                          <Link href={`/courses/new?courseId=${course.id}`} className={styles.primaryButton}>
-                            Edit course
-                          </Link>
+                          {!isArchived ? (
+                            <Link href={`/courses/new?courseId=${course.id}`} className={styles.primaryButton}>
+                              Edit course
+                            </Link>
+                          ) : null}
                           <button
                             type="button"
                             className={styles.dangerButton}
-                            onClick={() => setIsDeleteCourseOpen(true)}
+                            onClick={openDeleteCourse}
                             disabled={isDeleting}
                           >
                             {isDeleting ? 'Deleting…' : 'Delete course'}
@@ -699,7 +784,7 @@ export default function CreatedCourseDetailPage() {
                         hidden
                         type="button"
                         className={styles.dangerButton}
-                        onClick={() => setIsDeleteCourseOpen(true)}
+                        onClick={openDeleteCourse}
                         disabled={isDeleting}
                       >
                         {isDeleting ? 'Deleting…' : 'Delete Course'}
@@ -717,7 +802,7 @@ export default function CreatedCourseDetailPage() {
                       {assignedBadges.length} assigned {assignedBadges.length === 1 ? 'badge' : 'badges'}
                     </p>
                   </div>
-                  {isInstructorFlag ? (
+                  {isInstructorFlag && !isArchived ? (
                     <button type="button" className={styles.primaryButton} onClick={openImportPanel}>
                       + Import badge
                     </button>
@@ -783,7 +868,7 @@ export default function CreatedCourseDetailPage() {
                               Remind
                             </button>
                           ) : null}
-                          {isInstructorFlag ? (
+                          {isInstructorFlag && !isArchived ? (
                             <button
                               type="button"
                               className={styles.badgeUnassignButton}
@@ -1025,7 +1110,7 @@ export default function CreatedCourseDetailPage() {
         <div
           className={styles.importOverlay}
           role="presentation"
-          onClick={() => !isDeleting && setIsDeleteCourseOpen(false)}
+          onClick={() => !isDeleting && !isArchiving && setIsDeleteCourseOpen(false)}
         >
           <div
             ref={deleteCourseModalRef}
@@ -1040,7 +1125,7 @@ export default function CreatedCourseDetailPage() {
               className={styles.importCloseButton}
               onClick={() => setIsDeleteCourseOpen(false)}
               aria-label="Close delete course dialog"
-              disabled={isDeleting}
+              disabled={isDeleting || isArchiving}
             >
               ×
             </button>
@@ -1050,9 +1135,13 @@ export default function CreatedCourseDetailPage() {
               </div>
               <div>
                 <h2 id="delete-course-title" className={styles.importTitle}>
-                  Delete course?
+                  {deleteBlockedByProgress ? 'Archive course instead?' : 'Delete course?'}
                 </h2>
-                <p className={styles.importSubtitle}>This action cannot be undone.</p>
+                <p className={styles.importSubtitle}>
+                  {deleteBlockedByProgress
+                    ? 'Students have made progress in this course.'
+                    : 'This action cannot be undone.'}
+                </p>
               </div>
             </div>
             <div className={styles.deleteCourseSummary}>
@@ -1062,26 +1151,38 @@ export default function CreatedCourseDetailPage() {
               </span>
             </div>
             <p className={styles.deleteCourseWarning}>
-              This permanently removes the course and its content. Student progress associated with this course will no
-              longer be available.
+              {deleteBlockedByProgress
+                ? 'A course with student progress can’t be deleted. Archiving keeps students’ badges and your data, makes the course read-only, and stops its join codes. You can unarchive it at any time.'
+                : 'This permanently removes the course and its content. Student progress associated with this course will no longer be available.'}
             </p>
             <div className={styles.importModalActions}>
               <button
                 type="button"
                 className={styles.secondaryButton}
                 onClick={() => setIsDeleteCourseOpen(false)}
-                disabled={isDeleting}
+                disabled={isDeleting || isArchiving}
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                className={styles.deleteConfirmButton}
-                onClick={handleDeleteCourse}
-                disabled={isDeleting}
-              >
-                {isDeleting ? 'Deleting…' : 'Delete course'}
-              </button>
+              {deleteBlockedByProgress ? (
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  onClick={handleArchiveCourse}
+                  disabled={isArchiving}
+                >
+                  {isArchiving ? 'Archiving…' : 'Archive course'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.deleteConfirmButton}
+                  onClick={handleDeleteCourse}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? 'Deleting…' : 'Delete course'}
+                </button>
+              )}
             </div>
           </div>
         </div>

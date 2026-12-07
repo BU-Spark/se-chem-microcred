@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { BadgeRelationType, Prisma } from '@prisma/client';
+import { courseArchivedResponse, isBadgeInArchivedCourse } from '@/app/api/courses/lib/course-archive';
 import prisma from '@/lib/prisma';
 import { normalizeRubricGoal, normalizePassingPercent, normalizeBadgePolicy } from '@/lib/badges/badge.service';
 import { parseTimeToSeconds, parseDate } from '@/lib/utils';
@@ -200,6 +201,12 @@ export async function PATCH(req: NextRequest) {
 
     if (!badgeId) {
       return NextResponse.json({ error: 'Badge id is required.' }, { status: 400 });
+    }
+
+    // Issue #309: a copy used by an archived course is frozen. Editing the
+    // library badge (the family root) still works and skips frozen copies.
+    if (await isBadgeInArchivedCourse(badgeId)) {
+      return courseArchivedResponse('This badge belongs to an archived course and cannot be edited.');
     }
 
     if (!badgeName) {

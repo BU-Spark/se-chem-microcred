@@ -41,6 +41,7 @@ model User {
   gradeOverridesGiven StudentBadge[]       @relation("BadgeGradeOverride")
   feedbackReminders   FeedbackReminder[]
   supportTickets      SupportTicket[]
+  archivedCourses     Course[]             @relation("CourseArchiver")
 
   @@map("Student")
 }
@@ -165,6 +166,12 @@ model Course {
   createdById String?
   createdBy   User?   @relation("CourseCreator", fields: [createdById], references: [id])
 
+  // Issue #309: null = active. An archived course is read-only for everyone;
+  // nothing is removed, and clearing archivedAt restores it.
+  archivedAt   DateTime?
+  archivedById String?
+  archivedBy   User?     @relation("CourseArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
+
   enrollments       Enrollment[]
   lessons           Lesson[]
   contacts          CourseContact[]
@@ -174,6 +181,8 @@ model Course {
   feedbackReminders FeedbackReminder[]
 
   @@index([createdById])
+  @@index([createdById, archivedAt])
+  @@index([archivedById])
 }
 
 model CourseSettings {

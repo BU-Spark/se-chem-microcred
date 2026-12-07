@@ -846,6 +846,8 @@ export async function GET(req: Request) {
           section: primarySection,
           title: enrollment.course.title,
           description: enrollment.course.description,
+          // Issue #309: the student course page shows only badges once archived.
+          archivedAt: enrollment.course.archivedAt,
           contacts: derivedContacts,
         }
       : null,

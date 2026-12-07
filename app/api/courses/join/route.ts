@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CourseRole, EnrollmentStatus, Prisma } from '@prisma/client';
 
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import prisma from '@/lib/prisma';
 
 type JoinCoursePayload = {
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
         code: true,
         checkerCode: true,
         createdById: true,
+        archivedAt: true,
         enrollments: {
           where: { studentId: user.id },
           select: { id: true, role: true, status: true },
@@ -53,6 +55,11 @@ export async function POST(req: NextRequest) {
 
     if (!course) {
       return NextResponse.json({ error: 'No course was found for that code.' }, { status: 404 });
+    }
+
+    // Issue #309: neither join code works once a course is archived.
+    if (course.archivedAt) {
+      return courseArchivedResponse('This course has been archived and is no longer accepting members.');
     }
 
     if (course.createdById === user.id) {

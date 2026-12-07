@@ -22,7 +22,10 @@ jest.mock('../app/api/courses/lib/ensure-user', () => ({
 jest.mock('../lib/prisma', () => ({
   __esModule: true,
   default: {
-    course: { findFirst: (...args: unknown[]) => mockCourseFindFirst(...args) },
+    course: {
+      findFirst: (...args: unknown[]) => mockCourseFindFirst(...args),
+      findUnique: async () => ({ archivedAt: null }),
+    },
     enrollment: {
       findFirst: (...args: unknown[]) => mockEnrollmentFindFirst(...args),
       delete: (...args: unknown[]) => mockEnrollmentDelete(...args),

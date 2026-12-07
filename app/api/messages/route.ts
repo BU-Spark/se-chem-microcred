@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { BadgeStatus, CourseRole, EmailStatus, MessageAudience, MessageChannel } from '@prisma/client';
 
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import prisma from '@/lib/prisma';
 import { getPublicOrigin } from '@/lib/requestOrigin';
 import { canSendCourseMessages, isInstructorEquivalent, scopeRecipientsToSender } from '@/lib/messaging/audience';
@@ -241,6 +242,7 @@ export async function POST(req: Request) {
       select: {
         title: true,
         createdById: true,
+        archivedAt: true,
         settings: { select: { allowCheckerMessages: true, allowCrossSectionView: true } },
         enrollments: {
           where: { studentId: sender.id },
@@ -255,6 +257,10 @@ export async function POST(req: Request) {
     });
     if (!course) {
       return NextResponse.json({ error: 'Course not found or you do not have permission.' }, { status: 403 });
+    }
+    // Issue #309: no new course messages once a course is archived.
+    if (course.archivedAt) {
+      return courseArchivedResponse();
     }
     if (badgeId && !recipientId && (!('lessons' in course) || course.lessons.length === 0)) {
       return NextResponse.json({ error: 'Badge is not part of this course.' }, { status: 404 });

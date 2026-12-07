@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import type { ImgHTMLAttributes } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import CreatedCourseDetailPage from './page';
 
@@ -284,6 +284,101 @@ describe('Created course detail page', () => {
 
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledWith('/api/courses/course-1/badges/badge-1', { method: 'DELETE' });
+    });
+  });
+
+  it('offers to archive instead when the course has student progress (issue #309)', async () => {
+    const course = {
+      id: 'course-1',
+      code: 'CHEM101',
+      title: 'Chemistry 101',
+      description: null,
+      sectionCount: 1,
+      createdAt: '2026-04-01T00:00:00.000Z',
+      createdBy: { id: 'user-1', name: 'Professor Demo', email: 'prof@example.edu', externalId: 'U1234567' },
+      settings: { allowCooldownOverride: false, allowCheckerMessages: false, allowCrossSectionView: false },
+      contacts: [],
+      enrollments: [
+        {
+          id: 'enrollment-1',
+          role: 'INSTRUCTOR',
+          status: 'ACTIVE',
+          sections: [],
+          student: { id: 'user-1', name: 'Professor Demo', email: 'prof@example.edu', externalId: 'U1234567' },
+        },
+      ],
+      lessons: [],
+    };
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE' && url === '/api/courses/course-1') {
+        return { ok: false, status: 409, json: async () => ({ error: 'has_progress' }) };
+      }
+      if (init?.method === 'POST' && url === '/api/courses/course-1/archive') {
+        return { ok: true, status: 200, json: async () => ({ course: { id: 'course-1' } }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ viewerRole: 'INSTRUCTOR', course }) };
+    });
+
+    render(<CreatedCourseDetailPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete course' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete course?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete course' }));
+
+    expect(await screen.findByRole('dialog', { name: 'Archive course instead?' })).toBeInTheDocument();
+    expect(mockReplace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Archive course' }));
+
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith('/api/courses/course-1/archive', { method: 'POST' });
+      expect(mockReplace).toHaveBeenCalledWith('/');
+    });
+  });
+
+  it('shows an archived course read-only, with Unarchive for the instructor (issue #309)', async () => {
+    const course = {
+      id: 'course-1',
+      code: 'CHEM101',
+      checkerCode: 'CHK101',
+      title: 'Chemistry 101',
+      description: null,
+      sectionCount: 1,
+      createdAt: '2026-04-01T00:00:00.000Z',
+      archivedAt: '2026-12-01T12:00:00.000Z',
+      createdBy: { id: 'user-1', name: 'Professor Demo', email: 'prof@example.edu', externalId: 'U1234567' },
+      settings: { allowCooldownOverride: false, allowCheckerMessages: false, allowCrossSectionView: false },
+      contacts: [],
+      enrollments: [
+        {
+          id: 'enrollment-1',
+          role: 'INSTRUCTOR',
+          status: 'ACTIVE',
+          sections: [],
+          student: { id: 'user-1', name: 'Professor Demo', email: 'prof@example.edu', externalId: 'U1234567' },
+        },
+      ],
+      lessons: [],
+    };
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE' && url === '/api/courses/course-1/archive') {
+        return { ok: true, status: 200, json: async () => ({ course: { id: 'course-1', archivedAt: null } }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ viewerRole: 'INSTRUCTOR', course }) };
+    });
+
+    render(<CreatedCourseDetailPage />);
+
+    expect(await screen.findByText(/This course was archived on December 1, 2026/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit course' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Message students' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Import badge' })).not.toBeInTheDocument();
+    expect(screen.queryByText('CHEM101')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View Roster' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive' }));
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith('/api/courses/course-1/archive', { method: 'DELETE' });
     });
   });
 

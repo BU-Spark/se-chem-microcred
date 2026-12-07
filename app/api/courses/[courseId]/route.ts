@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { fetchAccessibleCourseDetail, fetchUserByEmail } from '@/app/api/courses/lib/course-queries';
+import {
+  findCourseOnlyBadgeCopies,
+  findCourseStudentProgress,
+  hasStudentProgress,
+} from '@/app/api/courses/lib/course-progress';
 import prisma from '@/lib/prisma';
 import { normalizeEmail } from '@/lib/text/email';
 import { BadgeRelationType } from '@prisma/client';
@@ -166,6 +171,28 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ cour
       return NextResponse.json({ error: 'Course not found or you are not its creator.' }, { status: 404 });
     }
 
+    // Issue #309 / #281: once students have made progress the course must be
+    // archived instead, so their badges and history survive.
+    const progress = await findCourseStudentProgress(courseId, user.id);
+    if (hasStudentProgress(progress)) {
+      return NextResponse.json(
+        {
+          error: 'has_progress',
+          message: 'Students have made progress in this course, so it cannot be deleted. Archive it instead.',
+          progress,
+        },
+        { status: 409 }
+      );
+    }
+
+    // The course's own badge copies go with it; otherwise they (and the students'
+    // placeholder badge rows) outlive the course with no course to belong to.
+    const copyBadgeIds = await findCourseOnlyBadgeCopies(courseId);
+    const copyPrompts = copyBadgeIds.length
+      ? await prisma.surveyPrompt.findMany({ where: { badgeId: { in: copyBadgeIds } }, select: { id: true } })
+      : [];
+    const copyPromptIds = copyPrompts.map((prompt) => prompt.id);
+
     const lessons = await prisma.lesson.findMany({ where: { courseId }, select: { id: true } });
     const lessonIds = lessons.map((lesson) => lesson.id);
 
@@ -200,10 +227,19 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ cour
       prisma.courseContact.deleteMany({ where: { courseId } }),
       prisma.courseSettings.deleteMany({ where: { courseId } }),
       prisma.message.deleteMany({ where: { courseId } }),
+      prisma.assessmentAccessCode.deleteMany({ where: { courseId } }),
+      // Course-only badge copies, children first (no student progress exists).
+      prisma.surveyResponse.deleteMany({ where: { promptId: { in: copyPromptIds } } }),
+      prisma.surveyPrompt.deleteMany({ where: { id: { in: copyPromptIds } } }),
+      prisma.message.deleteMany({ where: { badgeId: { in: copyBadgeIds } } }),
+      prisma.rubricGoal.deleteMany({ where: { badgeId: { in: copyBadgeIds } } }),
+      prisma.studentBadge.deleteMany({ where: { badgeId: { in: copyBadgeIds } } }),
+      prisma.badgeRequirement.deleteMany({ where: { badgeId: { in: copyBadgeIds } } }),
+      prisma.badge.deleteMany({ where: { id: { in: copyBadgeIds } } }),
       prisma.course.delete({ where: { id: courseId } }),
     ]);
 
-    return NextResponse.json({ deleted: true }, { status: 200 });
+    return NextResponse.json({ deleted: true, badgesDeleted: copyBadgeIds.length }, { status: 200 });
   } catch (error) {
     console.error('DELETE /api/courses/[courseId] failed:', error);
 

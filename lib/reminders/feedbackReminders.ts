@@ -54,7 +54,8 @@ export async function runFeedbackReminders(now: Date = new Date()): Promise<Feed
   };
 
   const courses = await prisma.course.findMany({
-    where: { settings: { feedbackRemindersEnabled: true } },
+    // Issue #309: archived courses are read-only and send no reminders.
+    where: { archivedAt: null, settings: { feedbackRemindersEnabled: true } },
     select: {
       id: true,
       title: true,

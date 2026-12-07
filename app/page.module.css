@@ -2125,3 +2125,91 @@
     animation: none;
   }
 }
+
+/* =========================
+   Course archiving (issue #309)
+   ========================= */
+/* Positions a card's "⋮" menu over its top-right corner. */
+.courseCardShell {
+  position: relative;
+}
+
+/* The media block is the card's first child; grey it out. */
+.courseCardArchived > :first-child {
+  filter: grayscale(1);
+}
+
+.courseCardArchived {
+  opacity: 0.72;
+  background: #f5f7fa;
+}
+
+.courseCardArchived:hover {
+  opacity: 0.9;
+}
+
+.archivedLabel {
+  flex: 0 0 auto;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: #e4e7ec;
+  color: #475467;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.archivedGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+}
+
+.archivedGroupTitle {
+  margin: 0 0 0.75rem;
+  font-family: 'Lato', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #475467;
+}
+
+.dupItemArchived {
+  font-weight: 500;
+  color: #667085;
+}
+
+.archiveEffects {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #344054;
+}
+
+.modalDangerButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0.65rem 1rem;
+  border: 1px solid #b42318;
+  border-radius: 9px;
+  background: #b42318;
+  color: var(--checkd-white);
+  font-family: 'Lato', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modalDangerButton:hover {
+  background: #912018;
+}
+
+.modalDangerButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
