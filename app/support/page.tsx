@@ -13,6 +13,7 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MIN_DESCRIPTION_LENGTH,
   SUPPORT_CATEGORIES,
+  courseCreationRequestMessage,
 } from '@/lib/support/ticketRules';
 import shellStyles from '../page.module.css';
 import styles from './page.module.css';
@@ -79,6 +80,10 @@ export default function SupportPage() {
 
   if (!isLoaded || !isSignedIn) return null;
 
+  const accountEmail = user?.primaryEmailAddress?.emailAddress ?? 'your account email';
+  // Course creation requests send a fixed message; the server fills in the email.
+  const isCourseRequest = category === 'COURSE_CREATION';
+
   const handleSignOut = async () => {
     if (isSigningOut) return;
     setIsSigningOut(true);
@@ -116,17 +121,19 @@ export default function SupportPage() {
     event.preventDefault();
     if (isSubmitting) return;
     if (!category) return setError('Choose what kind of problem this is.');
-    if (description.trim().length < MIN_DESCRIPTION_LENGTH) {
+    if (!isCourseRequest && description.trim().length < MIN_DESCRIPTION_LENGTH) {
       return setError('Describe the problem in a little more detail.');
     }
-    const problem = fileProblem(files);
+    const problem = isCourseRequest ? '' : fileProblem(files);
     if (problem) return setError(problem);
 
     const body = new FormData();
     body.set('category', category);
-    body.set('description', description);
+    if (!isCourseRequest) {
+      body.set('description', description);
+      files.forEach((file) => body.append('attachments', file));
+    }
     if (fromPage) body.set('page', fromPage);
-    files.forEach((file) => body.append('attachments', file));
 
     setIsSubmitting(true);
     setError('');
@@ -169,7 +176,7 @@ export default function SupportPage() {
           <form className={styles.card} onSubmit={handleSubmit} noValidate>
             <fieldset className={styles.field}>
               <legend className={styles.label}>
-                What is the nature of the problem? <span className={styles.required}>*</span>
+                What do you need help with? <span className={styles.required}>*</span>
               </legend>
               <div className={styles.options}>
                 {SUPPORT_CATEGORIES.map((option) => (
@@ -193,55 +200,70 @@ export default function SupportPage() {
               </div>
             </fieldset>
 
-            <div className={styles.field}>
-              <label htmlFor="support-description" className={styles.label}>
-                Describe the problem in as much detail as possible <span className={styles.required}>*</span>
-              </label>
-              <p className={styles.hint}>What were you doing, what did you expect, and what happened instead?</p>
-              <textarea
-                id="support-description"
-                className={styles.textarea}
-                value={description}
-                onChange={(event) => setDescription(event.target.value)}
-                maxLength={MAX_DESCRIPTION_LENGTH}
-                rows={8}
-              />
-              <p className={styles.counter}>
-                {description.length} / {MAX_DESCRIPTION_LENGTH}
-              </p>
-            </div>
+            {isCourseRequest ? (
+              <div className={styles.field}>
+                <p className={styles.label}>Message</p>
+                <p className={styles.hint}>
+                  This request is sent as written. Course creation is granted to the email on the account you are signed
+                  in with.
+                </p>
+                <pre className={styles.fixedMessage} data-testid="course-request-message">
+                  {courseCreationRequestMessage(accountEmail)}
+                </pre>
+              </div>
+            ) : (
+              <>
+                <div className={styles.field}>
+                  <label htmlFor="support-description" className={styles.label}>
+                    Describe the problem in as much detail as possible <span className={styles.required}>*</span>
+                  </label>
+                  <p className={styles.hint}>What were you doing, what did you expect, and what happened instead?</p>
+                  <textarea
+                    id="support-description"
+                    className={styles.textarea}
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    rows={8}
+                  />
+                  <p className={styles.counter}>
+                    {description.length} / {MAX_DESCRIPTION_LENGTH}
+                  </p>
+                </div>
 
-            <div className={styles.field}>
-              <label htmlFor="support-attachments" className={styles.label}>
-                Attachments <span className={styles.optional}>(optional)</span>
-              </label>
-              <p className={styles.hint}>
-                Up to {MAX_ATTACHMENTS} files, 2 MB each: PNG, JPG, GIF, WEBP, PDF or TXT. Screenshots help a lot.
-              </p>
-              <input
-                id="support-attachments"
-                ref={fileInput}
-                type="file"
-                multiple
-                accept={ATTACHMENT_ACCEPT}
-                className={styles.fileInput}
-                onChange={(event) => chooseFiles(event.target.files)}
-              />
-              {files.length > 0 ? (
-                <ul className={styles.fileList}>
-                  {files.map((file) => (
-                    <li key={`${file.name}-${file.size}`}>
-                      {file.name} <span className={styles.fileSize}>({formatSize(file.size)})</span>
-                    </li>
-                  ))}
-                  <li>
-                    <button type="button" className={styles.linkButton} onClick={clearFiles}>
-                      Remove files
-                    </button>
-                  </li>
-                </ul>
-              ) : null}
-            </div>
+                <div className={styles.field}>
+                  <label htmlFor="support-attachments" className={styles.label}>
+                    Attachments <span className={styles.optional}>(optional)</span>
+                  </label>
+                  <p className={styles.hint}>
+                    Up to {MAX_ATTACHMENTS} files, 2 MB each: PNG, JPG, GIF, WEBP, PDF or TXT. Screenshots help a lot.
+                  </p>
+                  <input
+                    id="support-attachments"
+                    ref={fileInput}
+                    type="file"
+                    multiple
+                    accept={ATTACHMENT_ACCEPT}
+                    className={styles.fileInput}
+                    onChange={(event) => chooseFiles(event.target.files)}
+                  />
+                  {files.length > 0 ? (
+                    <ul className={styles.fileList}>
+                      {files.map((file) => (
+                        <li key={`${file.name}-${file.size}`}>
+                          {file.name} <span className={styles.fileSize}>({formatSize(file.size)})</span>
+                        </li>
+                      ))}
+                      <li>
+                        <button type="button" className={styles.linkButton} onClick={clearFiles}>
+                          Remove files
+                        </button>
+                      </li>
+                    </ul>
+                  ) : null}
+                </div>
+              </>
+            )}
 
             {error ? (
               <p className={styles.error} role="alert">
@@ -250,7 +272,7 @@ export default function SupportPage() {
             ) : null}
 
             <button type="submit" className={styles.primaryButton} disabled={isSubmitting}>
-              {isSubmitting ? 'Sending…' : 'Submit ticket'}
+              {isSubmitting ? 'Sending…' : isCourseRequest ? 'Send request' : 'Submit ticket'}
             </button>
           </form>
         )}
