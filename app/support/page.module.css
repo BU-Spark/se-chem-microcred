@@ -124,6 +124,19 @@
   border-color: var(--checkd-blue);
 }
 
+.fixedMessage {
+  margin: 0;
+  border: 2px solid #e2e2e2;
+  border-radius: 12px;
+  padding: 0.75rem;
+  background: #f7f7f7;
+  font-family: 'Open Sans', sans-serif;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .fileInput {
   font-family: 'Open Sans', sans-serif;
   font-size: 0.9rem;

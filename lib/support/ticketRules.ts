@@ -18,6 +18,11 @@ export const SUPPORT_CATEGORIES: { value: SupportCategory; label: string; hint: 
   { value: 'FUNCTIONAL', label: 'Functional', hint: "Something doesn't work: a button, a save, a page." },
   { value: 'CRASH', label: 'Crash', hint: 'An error page, a blank screen, or the app stops responding.' },
   { value: 'UNSURE', label: 'Unsure', hint: 'Not sure what kind of problem it is.' },
+  {
+    value: 'COURSE_CREATION',
+    label: 'Request course creation',
+    hint: 'Ask for permission to create courses with this account.',
+  },
 ];
 
 export const CATEGORY_LABELS: Record<SupportCategory, string> = {
@@ -25,7 +30,23 @@ export const CATEGORY_LABELS: Record<SupportCategory, string> = {
   FUNCTIONAL: 'Functional',
   CRASH: 'Crash',
   UNSURE: 'Unsure',
+  COURSE_CREATION: 'Course creation request',
 };
+
+// A course creation request has no free-text description: the message is fixed
+// and names the email of the account that sent it, which is the one to allow.
+export function isFixedMessageCategory(category: SupportCategory) {
+  return category === 'COURSE_CREATION';
+}
+
+export function courseCreationRequestMessage(email: string) {
+  return [
+    'Course creation access request',
+    '',
+    'I would like permission to create courses in Checkd.',
+    `Account email: ${email}`,
+  ].join('\n');
+}
 
 // The accepted types, in the format the form's <input accept> takes.
 export const ATTACHMENT_ACCEPT = '.png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.log';

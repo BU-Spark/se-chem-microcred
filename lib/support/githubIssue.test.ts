@@ -1,5 +1,6 @@
 /** @jest-environment node */
 
+import { courseCreationRequestMessage } from './ticketRules';
 import {
   GITHUB_NOT_CONFIGURED,
   createSupportIssue,
@@ -50,6 +51,23 @@ describe('issue content', () => {
     expect(body).toContain('2 file(s)');
     // The description's own ``` cannot close the fence around it.
     expect(body).toContain('````text\n');
+  });
+});
+
+describe('course creation request issues', () => {
+  it('keep the requesting email out of the public issue', () => {
+    const request = {
+      ...input,
+      category: 'COURSE_CREATION' as const,
+      description: courseCreationRequestMessage('prof@bu.edu'),
+    };
+    expect(supportIssueLabels('COURSE_CREATION')).toEqual(['support', 'needs-triage', 'type:course_creation']);
+    expect(supportIssueTitle('COURSE_CREATION', request.description)).toBe(
+      '[Support][Course creation request] Course creation access request'
+    );
+    const body = supportIssueBody(request);
+    expect(body).not.toContain('prof@bu.edu');
+    expect(body).toContain('Account email: [email removed]');
   });
 });
 

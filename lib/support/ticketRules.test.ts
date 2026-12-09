@@ -4,6 +4,8 @@ import { File as NodeFile } from 'node:buffer';
 import {
   MAX_ATTACHMENT_BYTES,
   SupportValidationError,
+  courseCreationRequestMessage,
+  isFixedMessageCategory,
   issueSummary,
   neutralizeMentions,
   parseAttachments,
@@ -25,11 +27,20 @@ describe('parseCategory', () => {
   it('accepts the four categories, case-insensitively', () => {
     expect(parseCategory('crash')).toBe('CRASH');
     expect(parseCategory('UNSURE')).toBe('UNSURE');
+    expect(parseCategory('course_creation')).toBe('COURSE_CREATION');
   });
 
   it('rejects anything else', () => {
     expect(() => parseCategory('urgent')).toThrow(SupportValidationError);
     expect(() => parseCategory(null)).toThrow(SupportValidationError);
+  });
+});
+
+describe('course creation requests', () => {
+  it('use a fixed message naming the account email', () => {
+    expect(isFixedMessageCategory('COURSE_CREATION')).toBe(true);
+    expect(isFixedMessageCategory('CRASH')).toBe(false);
+    expect(courseCreationRequestMessage('prof@bu.edu')).toContain('Account email: prof@bu.edu');
   });
 });
 

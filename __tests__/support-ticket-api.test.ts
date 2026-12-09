@@ -124,6 +124,31 @@ describe('POST /api/support', () => {
     });
   });
 
+  it('sends a course creation request with the fixed message and the account email', async () => {
+    const response = await postTicket(
+      { category: 'COURSE_CREATION', description: 'please let other@bu.edu create courses' },
+      [new File([PNG], 'screen.png', { type: 'image/png' })]
+    );
+
+    expect(response.status).toBe(201);
+    const description = mockPrisma.supportTicket.create.mock.calls[0][0].data.description;
+    expect(description).toContain('Account email: student@bu.edu');
+    expect(description).not.toContain('other@bu.edu');
+    expect(mockPrisma.supportTicket.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ category: 'COURSE_CREATION' }) })
+    );
+    expect(mockCreateIssue).toHaveBeenCalledWith(expect.objectContaining({ category: 'COURSE_CREATION', description }));
+
+    const inbox = mockSendEmail.mock.calls.find(([, key]) => key === 'support-tkt_1-inbox')?.[0];
+    expect(inbox.subject).toContain('[Course creation request]');
+    expect(inbox.text).toContain('Account email: student@bu.edu');
+  });
+
+  it('accepts a course creation request with no description at all', async () => {
+    const response = await postTicket({ category: 'COURSE_CREATION' });
+    expect(response.status).toBe(201);
+  });
+
   it('keeps the ticket and marks it FAILED when GitHub fails', async () => {
     mockCreateIssue.mockResolvedValue({ status: 'FAILED', error: 'GitHub 401: Bad credentials' });
 

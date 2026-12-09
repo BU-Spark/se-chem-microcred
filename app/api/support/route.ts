@@ -11,6 +11,8 @@ import {
   MAX_REQUEST_BYTES,
   MAX_TICKETS_PER_HOUR,
   SupportValidationError,
+  courseCreationRequestMessage,
+  isFixedMessageCategory,
   parseAttachments,
   parseCategory,
   parseDescription,
@@ -78,7 +80,11 @@ export async function POST(request: NextRequest) {
     let category, description, attachments;
     try {
       category = parseCategory(form.get('category'));
-      description = parseDescription(form.get('description'));
+      // A course creation request always names the signed-in account's own
+      // email, never anything typed into the form.
+      description = isFixedMessageCategory(category)
+        ? courseCreationRequestMessage(user.email)
+        : parseDescription(form.get('description'));
       attachments = await parseAttachments(form.getAll('attachments'));
     } catch (error) {
       if (error instanceof SupportValidationError) {
