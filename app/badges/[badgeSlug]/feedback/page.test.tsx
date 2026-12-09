@@ -85,6 +85,10 @@ function studentData() {
 
 let mockResources: unknown[] = [];
 
+function isBefore(first: Element, second: Element) {
+  return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 describe('Badge feedback page', () => {
   let pageFetch: jest.Mock;
 
@@ -236,6 +240,13 @@ describe('Badge feedback page', () => {
     expect(await screen.findByRole('heading', { name: 'Assessment Rubric' })).toBeInTheDocument();
     expect(await screen.findByText('Operate safely')).toBeInTheDocument();
     expect(screen.getByText('Wear PPE')).toBeInTheDocument();
+    // Failed feedback awaiting confirmation, so the rubric sits above the review section.
+    expect(
+      isBefore(
+        screen.getByRole('heading', { name: 'Assessment Rubric' }),
+        screen.getByRole('heading', { name: 'Review' })
+      )
+    ).toBe(true);
     expect(screen.getByText('Goggles were missing.')).toBeInTheDocument();
     expect(screen.getByText('Checker override')).toBeInTheDocument();
     expect(screen.getByText('Checker override: unsafe flame control.')).toBeInTheDocument();
@@ -261,10 +272,26 @@ describe('Badge feedback page', () => {
       expect(pageFetch).toHaveBeenCalledWith('/api/badges/badge-1/feedback', { method: 'POST' });
     });
     expect(await screen.findByText(/ready for reassessment/i)).toBeInTheDocument();
+    // Once confirmed there's nothing left to do on the rubric, so it drops back to the bottom.
+    expect(
+      isBefore(
+        screen.getByRole('heading', { name: 'Review' }),
+        screen.getByRole('heading', { name: 'Assessment Rubric' })
+      )
+    ).toBe(true);
     expect(screen.queryByRole('checkbox', { name: 'I have reviewed my feedback' })).not.toBeInTheDocument();
 
     // Cooldown comes from the acknowledge response.
     expect(await screen.findByText('Cooldown')).toBeInTheDocument();
+    expect(
+      isBefore(screen.getByRole('heading', { name: 'Review' }), screen.getByRole('heading', { name: 'Cooldown' }))
+    ).toBe(true);
+    expect(
+      isBefore(
+        screen.getByRole('heading', { name: 'Cooldown' }),
+        screen.getByRole('heading', { name: 'Assessment Rubric' })
+      )
+    ).toBe(true);
     expect(screen.getByText(/remaining/i)).toBeInTheDocument();
     // Next-attempt window = the returned cooldownUntil (Jan 5, 2099).
     expect(screen.getByText(/2099/)).toBeInTheDocument();
@@ -310,6 +337,13 @@ describe('Badge feedback page', () => {
 
     const finalizeButton = await screen.findByRole('button', { name: 'Finalize badge' });
     expect(finalizeButton).toBeDisabled();
+    // Ready to finalize, so the rubric moves up above the review section.
+    expect(
+      isBefore(
+        screen.getByRole('heading', { name: 'Assessment Rubric' }),
+        screen.getByRole('heading', { name: 'Review' })
+      )
+    ).toBe(true);
     expect(screen.queryByRole('button', { name: 'Confirm review' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('checkbox', { name: 'I have reviewed my feedback' }));
@@ -368,5 +402,66 @@ describe('Badge feedback page', () => {
     expect(await screen.findByAltText('Learning Badge QR code')).toBeInTheDocument();
     expect(await screen.findByText('ABCD-2345')).toBeInTheDocument();
     expect(pageFetch).toHaveBeenCalledWith('/api/assessment-codes', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('hides the rubric wording and keeps it last while the student is still learning', async () => {
+    const learningStudentData = studentData();
+    const learningBadge = {
+      ...learningStudentData.badges.inReview[0],
+      status: 'LEARNING' as const,
+      latestAttemptPassed: null,
+    };
+    learningStudentData.badges.inReview = [];
+    (learningStudentData.badges.learning as unknown as Array<typeof learningBadge>).push(learningBadge);
+    mockUseStudentData.mockReturnValue({
+      data: learningStudentData,
+      isLoading: false,
+      error: null,
+      refresh: jest.fn(),
+    });
+    mockResources = [{ id: 'res-1', kind: 'LINK', title: 'Flame safety', url: 'https://example.com/flame' }];
+
+    pageFetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        badge: {
+          id: 'badge-1',
+          slug: 'learning-badge',
+          name: 'Learning Badge',
+          description: 'Still learning',
+          status: 'LEARNING',
+          score: null,
+          awardedAt: null,
+          cooldownUntil: null,
+          cooldownDays: 0,
+        },
+        rubric: {
+          goalId: 'goal-1',
+          goalName: '',
+          isRedacted: true,
+          subgoals: [
+            {
+              id: 'subgoal-1',
+              text: '',
+              passThreshold: 2,
+              sortOrder: 0,
+              tasks: [{ id: 'task-1', text: '', points: 2, sortOrder: 0 }],
+            },
+          ],
+        },
+        latestAttempt: null,
+      }),
+    }));
+
+    render(<BadgeFeedbackPage />);
+
+    expect(await screen.findByText(/rubric unlocks once you're ready for assessment/i)).toBeInTheDocument();
+    expect(screen.getByTestId('redacted-rubric')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.queryByText('Not assessed')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Read-only assessment rubric')).not.toBeInTheDocument();
+
+    const rubricHeading = screen.getByRole('heading', { name: 'Assessment Rubric' });
+    expect(isBefore(screen.getByRole('heading', { name: 'Review' }), rubricHeading)).toBe(true);
+    expect(isBefore(await screen.findByRole('heading', { name: 'Extra Resources' }), rubricHeading)).toBe(true);
   });
 });
