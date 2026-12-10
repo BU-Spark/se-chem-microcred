@@ -219,6 +219,13 @@
   color: #991b1b;
 }
 
+.redactedBar {
+  display: block;
+  height: 0.9em;
+  border-radius: 999px;
+  background: #d8e0ec;
+}
+
 .timeline {
   display: flex;
   gap: 1.5rem;

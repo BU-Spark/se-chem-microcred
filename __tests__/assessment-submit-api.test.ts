@@ -25,6 +25,7 @@ jest.mock('../lib/prisma', () => ({
   default: {
     course: {
       findFirst: jest.fn(),
+      findUnique: async () => ({ archivedAt: null }),
     },
     rubricGoal: {
       findUnique: jest.fn(),

@@ -70,6 +70,8 @@ type CourseDetail = {
   description: string | null;
   sectionCount: number;
   createdAt: string;
+  // Issue #309: set when the course is archived (read-only).
+  archivedAt?: string | null;
   createdBy: {
     id: string;
     name: string | null;

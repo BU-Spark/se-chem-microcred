@@ -14,6 +14,8 @@ export interface MyCoursesResponse {
     name: string | null;
     email: string;
   };
+  /** Whether this user may create or duplicate courses (COURSE_CREATOR_EMAILS). */
+  canCreateCourse: boolean;
   created: {
     count: number;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -82,3 +82,68 @@ export function feedbackReminderEmail(options: {
     text: `${body}\n\nReview feedback: ${link}\n\n${footer}`,
   };
 }
+
+export type SupportTicketEmailInput = {
+  ticketId: string;
+  categoryLabel: string;
+  description: string;
+  reporterName: string | null;
+  reporterEmail: string;
+  attachmentNames: string[];
+  page: string | null;
+  userAgent: string | null;
+  issueUrl: string | null;
+  origin?: string | null;
+};
+
+// The full ticket for the support inbox. Reply-To is the student, so a reply
+// from the inbox goes straight to them.
+export function supportInboxEmail(to: string, ticket: SupportTicketEmailInput): OutgoingEmail & { replyTo: string } {
+  const reporter = ticket.reporterName ? `${ticket.reporterName} <${ticket.reporterEmail}>` : ticket.reporterEmail;
+  const details = [
+    `Ticket: ${ticket.ticketId}`,
+    `Category: ${ticket.categoryLabel}`,
+    `From: ${reporter}`,
+    ticket.page ? `Reported from: ${ticket.page}` : null,
+    ticket.userAgent ? `Browser: ${ticket.userAgent}` : null,
+    `Attachments: ${ticket.attachmentNames.length ? ticket.attachmentNames.join(', ') : 'none'}`,
+    `GitHub issue: ${ticket.issueUrl ?? 'not created (see the ticket row in the database)'}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const heading = `Support ticket: ${ticket.categoryLabel}`;
+  const link = ticket.issueUrl ?? appUrl('/support', ticket.origin);
+  const footer = 'Sent by the Checkd support form. Reply to this email to answer the student.';
+  return {
+    to,
+    replyTo: ticket.reporterEmail,
+    subject: `[Support][${ticket.categoryLabel}] Ticket ${ticket.ticketId}`,
+    html: layout({
+      heading,
+      paragraphs: [details, ticket.description],
+      link,
+      linkLabel: ticket.issueUrl ? 'Open GitHub issue' : 'Open Checkd',
+      footer,
+    }),
+    text: `${heading}\n\n${details}\n\n${ticket.description}\n\n${footer}`,
+  };
+}
+
+export const SUPPORT_CONFIRMATION_SUBJECT = 'We received your support request';
+
+// The automatic reply to the student: confirms receipt and sets expectations.
+export function supportConfirmationEmail(ticket: SupportTicketEmailInput): OutgoingEmail {
+  const link = appUrl('/', ticket.origin);
+  const paragraphs = [
+    `Thanks for reporting a problem with Checkd. Your ticket number is ${ticket.ticketId}.`,
+    'Support is monitored part-time, so it may take a few business days to hear back. Reply to this email if you have anything to add, and include your ticket number.',
+    `What you sent:\n\n${ticket.description}`,
+  ];
+  const footer = 'Automated reply from Checkd support.';
+  return {
+    to: ticket.reporterEmail,
+    subject: `${SUPPORT_CONFIRMATION_SUBJECT} (${ticket.ticketId})`,
+    html: layout({ heading: SUPPORT_CONFIRMATION_SUBJECT, paragraphs, link, linkLabel: 'Back to Checkd', footer }),
+    text: `${paragraphs.join('\n\n')}\n\n${footer}`,
+  };
+}

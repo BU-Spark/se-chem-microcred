@@ -2,6 +2,8 @@
 import type { ImgHTMLAttributes } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
+import { SWRConfig } from 'swr';
+
 import CourseNewPage from './page';
 
 const mockReplace = jest.fn();
@@ -11,12 +13,19 @@ const mockUseUser = jest.fn();
 const mockUseAuth = jest.fn();
 const mockUseStudentData = jest.fn();
 const mockFetch = jest.fn();
+let mockCanCreateCourse = true;
 
 // The app shell (sidebar) fetches ambient per-user data on every page. Answer
 // those here so they never consume this suite's queued page responses.
 function withShellFetch(pageFetch: jest.Mock) {
   return ((url: RequestInfo | URL, init?: RequestInit) => {
     const href = String(url);
+    if (href === '/api/courses/mine') {
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ canCreateCourse: mockCanCreateCourse }),
+      });
+    }
     if (href.includes('/api/messages/unread')) {
       return Promise.resolve({
         ok: true,
@@ -75,6 +84,7 @@ describe('Course new page edit mode', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearchParams = new URLSearchParams('courseId=course-1');
+    mockCanCreateCourse = true;
     mockUsePathname.mockReturnValue('/courses/new');
     mockUseUser.mockReturnValue(createClerkState());
     mockUseAuth.mockReturnValue(createAuthState());
@@ -406,6 +416,20 @@ describe('Course new page edit mode', () => {
     });
   });
 
+  it('sends accounts that cannot create courses back home instead of showing the create form', async () => {
+    mockSearchParams = new URLSearchParams();
+    mockCanCreateCourse = false;
+
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <CourseNewPage />
+      </SWRConfig>
+    );
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
+    expect(screen.queryByLabelText('Course Name')).not.toBeInTheDocument();
+  });
+
   it('does not ask for a section count on the course information step', () => {
     mockSearchParams = new URLSearchParams();
 
@@ -639,6 +663,7 @@ describe('Course new page roster row removal', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearchParams = new URLSearchParams('courseId=course-1');
+    mockCanCreateCourse = true;
     mockUsePathname.mockReturnValue('/courses/new');
     mockUseUser.mockReturnValue(createClerkState());
     mockUseAuth.mockReturnValue(createAuthState());

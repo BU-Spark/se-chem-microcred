@@ -125,6 +125,57 @@ describe('/api/badges/[badgeId]/feedback', () => {
     ]);
   });
 
+  it('blanks the rubric wording while the student is still learning', async () => {
+    mockPrisma.studentBadge.findUnique.mockResolvedValue({
+      ...studentBadge,
+      status: BadgeStatus.LEARNING,
+      badge: {
+        ...studentBadge.badge,
+        rubricGoal: {
+          ...studentBadge.badge.rubricGoal,
+          subgoals: [
+            {
+              id: 'subgoal-1',
+              text: 'Wear PPE',
+              passThreshold: 2,
+              sortOrder: 0,
+              tasks: [{ id: 'task-1', text: 'Wears goggles', points: 2, sortOrder: 0 }],
+            },
+          ],
+        },
+      },
+    });
+    mockPrisma.assessmentAttempt.findFirst.mockResolvedValue(null);
+
+    const response = await GET(new Request('http://localhost/api/badges/badge-1/feedback'), routeContext());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.rubric).toEqual({
+      goalId: 'goal-1',
+      goalName: '',
+      isRedacted: true,
+      subgoals: [
+        {
+          id: 'subgoal-1',
+          text: '',
+          passThreshold: 2,
+          sortOrder: 0,
+          tasks: [{ id: 'task-1', text: '', points: 2, sortOrder: 0 }],
+        },
+      ],
+    });
+    expect(JSON.stringify(body)).not.toMatch(/Operate safely|Wear PPE|Wears goggles/);
+  });
+
+  it('shows the rubric wording once the student is past learning', async () => {
+    const response = await GET(new Request('http://localhost/api/badges/badge-1/feedback'), routeContext());
+    const body = await response.json();
+
+    expect(body.rubric.isRedacted).toBe(false);
+    expect(body.rubric.subgoals[0].text).toBe('Wear PPE');
+  });
+
   it('applies the badge-authored cooldown automatically when the student has no override', async () => {
     // The instructor set a 3-day cooldown at badge creation; the student has no
     // per-student override, so the effective cooldown inherits the badge's value.

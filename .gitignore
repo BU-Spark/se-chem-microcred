@@ -45,4 +45,8 @@ next-env.d.ts
 # Claude
 ./claude
 
+#docs
+/docs
 
+
+/docs

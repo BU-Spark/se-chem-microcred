@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { currentUser } from '@clerk/nextjs/server';
 import { CourseContactType, CourseRole, Prisma } from '@prisma/client';
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import prisma from '@/lib/prisma';
 import { uniqueSections, unifySectionSpellings } from '@/lib/sections';
 import { normalizeEmail } from '@/lib/text/email';
 import { normalizeReminderInterval } from '@/lib/reminders/settings';
+import { canCreateCourse, COURSE_CREATION_FORBIDDEN_MESSAGE } from '@/lib/courses/courseCreators';
 
 type CreateOrUpdateCoursePayload = {
   id?: string;
@@ -100,6 +102,11 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as CreateOrUpdateCoursePayload;
 
     const courseId = normalizeString(body.id);
+
+    // No id means a new course, which only allowlisted accounts may create. Edits are unaffected.
+    if (!courseId && !canCreateCourse(creatorEmail)) {
+      return NextResponse.json({ error: COURSE_CREATION_FORBIDDEN_MESSAGE }, { status: 403 });
+    }
     const requestedCode = normalizeCourseCode(body.code);
     const title = normalizeString(body.title);
     const description = normalizeString(body.description);
@@ -109,6 +116,12 @@ export async function POST(req: NextRequest) {
 
     if (!title) {
       return badRequest('Course title is required.');
+    }
+
+    // Issue #309: an archived course can't be edited (creating a new one is unaffected).
+    if (courseId) {
+      const archived = await assertCourseActive(courseId);
+      if (archived) return archived;
     }
 
     const contacts = (body.contacts ?? []).map((contact) => ({

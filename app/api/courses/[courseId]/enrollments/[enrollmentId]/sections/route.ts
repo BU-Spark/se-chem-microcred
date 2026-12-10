@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CourseRole } from '@prisma/client';
 
 import { matchExistingSections, unknownSectionsMessage } from '@/app/api/courses/lib/course-sections';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import prisma from '@/lib/prisma';
 
@@ -29,11 +30,13 @@ export async function PUT(req: NextRequest, context: Context) {
 
     const enrollment = await prisma.enrollment.findFirst({
       where: { id: enrollmentId, courseId, status: 'ACTIVE', course: { createdById: user.id } },
-      select: { id: true, role: true, course: { select: { sections: true } } },
+      select: { id: true, role: true, course: { select: { sections: true, archivedAt: true } } },
     });
     if (!enrollment || (enrollment.role !== CourseRole.STUDENT && enrollment.role !== CourseRole.CHECKER)) {
       return NextResponse.json({ error: 'Roster member not found or you cannot manage this course.' }, { status: 404 });
     }
+    // Issue #309: archived courses are read-only.
+    if (enrollment.course.archivedAt) return courseArchivedResponse();
     const existingSections = enrollment.course.sections;
     const { matched, unknown } = matchExistingSections(sections, existingSections);
     if (unknown.length > 0) {

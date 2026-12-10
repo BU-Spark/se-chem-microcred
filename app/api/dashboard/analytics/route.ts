@@ -17,8 +17,9 @@ export async function GET() {
     upcomingCutoff.setDate(upcomingCutoff.getDate() + UPCOMING_DAYS);
 
     const [createdCourses, studentEnrollments, checkerEnrollments] = await Promise.all([
+      // Issue #309: archived courses are read-only, so they produce no action items.
       prisma.course.findMany({
-        where: { createdById: user.id },
+        where: { createdById: user.id, archivedAt: null },
         select: {
           id: true,
           enrollments: {
@@ -37,11 +38,21 @@ export async function GET() {
         },
       }),
       prisma.enrollment.findMany({
-        where: { studentId: user.id, role: CourseRole.STUDENT, status: EnrollmentStatus.ACTIVE },
+        where: {
+          studentId: user.id,
+          role: CourseRole.STUDENT,
+          status: EnrollmentStatus.ACTIVE,
+          course: { archivedAt: null },
+        },
         select: { courseId: true },
       }),
       prisma.enrollment.findMany({
-        where: { studentId: user.id, role: CourseRole.CHECKER, status: EnrollmentStatus.ACTIVE },
+        where: {
+          studentId: user.id,
+          role: CourseRole.CHECKER,
+          status: EnrollmentStatus.ACTIVE,
+          course: { archivedAt: null },
+        },
         select: { courseId: true, sections: { select: { section: true } } },
       }),
     ]);

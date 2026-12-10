@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
+import { currentUser } from '@clerk/nextjs/server';
 import { BadgeStatus, SurveyContext } from '@prisma/client';
 import prisma from '../../../../../lib/prisma';
 import { reconcileStudentBadgeCourse } from '../../../../../lib/badges/badge-satisfaction.service';
+import { normalizeEmail } from '@/lib/text/email';
 
 type RouteContext = {
   params: Promise<{
@@ -24,11 +26,15 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
   }
 
-  if (!payload.email) {
-    return NextResponse.json({ error: 'Email is required.' }, { status: 400 });
-  }
+  // Identify the student from the Clerk session, never from the request body:
+  // trusting a body email would let anyone finalize (and rate) another
+  // student's badge. Clients may still send `email`; it is ignored.
+  const clerkUser = await currentUser();
+  const email = normalizeEmail(clerkUser?.emailAddresses?.[0]?.emailAddress);
 
-  const email = payload.email.trim().toLowerCase();
+  if (!email) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
 
   // user.findUnique and studentBadge.findUnique are independent reads; the badge
   // lookup keys off email->id, but Clerk emails are the same identity, so we can

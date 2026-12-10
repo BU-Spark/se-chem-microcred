@@ -16,6 +16,7 @@ import { useStudentData, useRefreshAllStudentData, type BadgeRecord, type Lesson
 import { describeBadgeStatus } from '@/lib/badgeStatusLabels';
 import { formatBadgeNameList } from '@/lib/badgeRelations';
 import { classifyBadgeProgress, type BadgeProgressInput, type ProgressBucket } from '@/lib/badgeBuckets';
+import BadgeImage from '@/app/components/BadgeImage/BadgeImage';
 import styles from './page.module.css';
 
 const CARD_REVIEW_HINT = 'Click into the badge to go to the review page to review extra materials.';
@@ -368,6 +369,9 @@ function HomePageContent() {
   const courseCode = studentData?.course?.code ?? '';
   const courseSection = studentData?.course?.section ?? null;
   const courseDescription = studentData?.course?.description ?? '';
+  // Issue #309: an archived course shows the student their badges only; lessons
+  // and checkpoint results are no longer shown.
+  const courseArchivedAt = studentData?.course?.archivedAt ?? null;
   const courseContacts = studentData?.course?.contacts ?? [];
   // Defence in depth behind the API's course scoping: this dashboard is one course,
   // so a badge earned in another one must never reach the finalize list. A badge with
@@ -484,6 +488,22 @@ function HomePageContent() {
       }
     }
     return names;
+  }, [studentData]);
+
+  // Issue #309: every badge the student has in this course, earned first.
+  const archivedCourseBadges = useMemo(() => {
+    const badges = studentData?.badges;
+    if (!badges) return [];
+    const ordered = [
+      ...(badges.completed ?? []),
+      ...(badges.inReview ?? []),
+      ...(badges.readyForAssessment ?? []),
+      ...(badges.learning ?? []),
+      ...(badges.locked ?? []),
+      ...(badges.notStarted ?? []),
+    ];
+    const seen = new Set<string>();
+    return ordered.filter((badge) => (seen.has(badge.id) ? false : (seen.add(badge.id), true)));
   }, [studentData]);
 
   const badgesById = useMemo(() => {
@@ -784,57 +804,105 @@ function HomePageContent() {
           </div>
         ) : null}
 
-        <div className={styles.statRow}>
-          <div className={styles.statCard}>
-            <span className={styles.statNumber}>{notStartedLessons.length}</span>
-            <span className={styles.statLabel}>Not started</span>
-          </div>
-          <div className={styles.statCard}>
-            <span className={styles.statNumber}>{continueLessons.length}</span>
-            <span className={styles.statLabel}>In progress</span>
-          </div>
-          <div className={styles.statCard}>
-            <span className={styles.statNumber}>{completedLessons.length}</span>
-            <span className={styles.statLabel}>Completed</span>
-          </div>
-        </div>
-
-        <div className={styles.dashboardGrid}>
-          <div className={styles.mainColumn}>
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>Not started</h2>
-              {isLoading ? (
-                <div className={styles.emptyState}>Loading lessons…</div>
-              ) : notStartedLessons.length === 0 ? (
-                <div className={styles.emptyState}>No lessons ready to start.</div>
+        {courseArchivedAt ? (
+          <>
+            <div className={styles.archivedBanner} role="status">
+              <strong>
+                This course was archived on{' '}
+                {new Date(courseArchivedAt).toLocaleDateString('en-US', {
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                })}
+                .
+              </strong>{' '}
+              Lessons and assessments are closed. Your badges from this course are below.
+            </div>
+            <section className={styles.section} aria-labelledby="archived-badges-title">
+              <h2 id="archived-badges-title" className={styles.sectionTitle}>
+                Your badges
+              </h2>
+              {archivedCourseBadges.length === 0 ? (
+                <div className={styles.emptyState}>This course had no badges for you.</div>
               ) : (
-                <div className={styles.cardGrid}>{notStartedLessons.map(renderCard)}</div>
+                <ul className={styles.archivedBadgeList}>
+                  {archivedCourseBadges.map((badge) => (
+                    <li key={badge.id} className={styles.archivedBadgeItem}>
+                      <span className={styles.archivedBadgeImage}>
+                        <BadgeImage
+                          imageUrl={badge.imageUrl}
+                          imagePositionX={badge.imagePositionX}
+                          imagePositionY={badge.imagePositionY}
+                          imageScale={badge.imageScale}
+                          videoUrl={badge.youtubeUrl}
+                          alt=""
+                        />
+                      </span>
+                      <span className={styles.archivedBadgeName}>{badge.name}</span>
+                      <span className={styles.archivedBadgeStatus} data-earned={badge.status === 'COMPLETED'}>
+                        {badge.status === 'COMPLETED' ? 'Earned' : describeBadgeStatus(badge.status)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
             </section>
+          </>
+        ) : (
+          <>
+            <div className={styles.statRow}>
+              <div className={styles.statCard}>
+                <span className={styles.statNumber}>{notStartedLessons.length}</span>
+                <span className={styles.statLabel}>Not started</span>
+              </div>
+              <div className={styles.statCard}>
+                <span className={styles.statNumber}>{continueLessons.length}</span>
+                <span className={styles.statLabel}>In progress</span>
+              </div>
+              <div className={styles.statCard}>
+                <span className={styles.statNumber}>{completedLessons.length}</span>
+                <span className={styles.statLabel}>Completed</span>
+              </div>
+            </div>
 
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>In progress</h2>
-              {isLoading ? (
-                <div className={styles.emptyState}>Loading your progress…</div>
-              ) : continueLessons.length === 0 ? (
-                <div className={styles.emptyState}>There are no in-progress lessons right now.</div>
-              ) : (
-                <div className={styles.cardGrid}>{continueLessons.map(renderCard)}</div>
-              )}
-            </section>
+            <div className={styles.dashboardGrid}>
+              <div className={styles.mainColumn}>
+                <section className={styles.section}>
+                  <h2 className={styles.sectionTitle}>Not started</h2>
+                  {isLoading ? (
+                    <div className={styles.emptyState}>Loading lessons…</div>
+                  ) : notStartedLessons.length === 0 ? (
+                    <div className={styles.emptyState}>No lessons ready to start.</div>
+                  ) : (
+                    <div className={styles.cardGrid}>{notStartedLessons.map(renderCard)}</div>
+                  )}
+                </section>
 
-            <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>Completed</h2>
-              {isLoading ? (
-                <div className={styles.emptyState}>Loading your progress…</div>
-              ) : completedLessons.length === 0 ? (
-                <div className={styles.emptyState}>You haven&apos;t completed any lessons yet.</div>
-              ) : (
-                <div className={styles.cardGrid}>{completedLessons.map(renderCard)}</div>
-              )}
-            </section>
-          </div>
-        </div>
+                <section className={styles.section}>
+                  <h2 className={styles.sectionTitle}>In progress</h2>
+                  {isLoading ? (
+                    <div className={styles.emptyState}>Loading your progress…</div>
+                  ) : continueLessons.length === 0 ? (
+                    <div className={styles.emptyState}>There are no in-progress lessons right now.</div>
+                  ) : (
+                    <div className={styles.cardGrid}>{continueLessons.map(renderCard)}</div>
+                  )}
+                </section>
+
+                <section className={styles.section}>
+                  <h2 className={styles.sectionTitle}>Completed</h2>
+                  {isLoading ? (
+                    <div className={styles.emptyState}>Loading your progress…</div>
+                  ) : completedLessons.length === 0 ? (
+                    <div className={styles.emptyState}>You haven&apos;t completed any lessons yet.</div>
+                  ) : (
+                    <div className={styles.cardGrid}>{completedLessons.map(renderCard)}</div>
+                  )}
+                </section>
+              </div>
+            </div>
+          </>
+        )}
       </main>
 
       {activeSurvey ? (

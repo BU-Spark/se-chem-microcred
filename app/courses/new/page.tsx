@@ -6,6 +6,7 @@ import { useUser } from '@clerk/nextjs';
 import { useSignOut } from '@/app/hooks/useSignOut';
 import { useNavigationGuard } from '@/app/hooks/useNavigationGuard';
 import { useStudentData } from '../../hooks/useStudentData';
+import { useMyCourses } from '@/app/hooks/useMyCourses';
 import Sidebar, { SIDEBAR_NAV } from '@/app/components/Navigation/Sidebar';
 import styles from './page.module.css';
 import Image from 'next/image';
@@ -334,6 +335,16 @@ export default function CourseNewPage() {
     }
   }, [isLoaded, isSignedIn, isSigningOut, router]);
 
+  // Creating needs to be on the course-creator allowlist (the API enforces it too); editing does not.
+  const { data: myCourses } = useMyCourses(isLoaded && Boolean(isSignedIn) && !isEditMode);
+  const creationBlocked = !isEditMode && myCourses?.canCreateCourse === false;
+
+  useEffect(() => {
+    if (creationBlocked) {
+      router.replace('/');
+    }
+  }, [creationBlocked, router]);
+
   useEffect(() => {
     const userEmail = user?.primaryEmailAddress?.emailAddress ?? null;
 
@@ -450,7 +461,7 @@ export default function CourseNewPage() {
     };
   }, [editCourseId, user?.primaryEmailAddress?.emailAddress]);
 
-  if (!isLoaded || !isSignedIn) {
+  if (!isLoaded || !isSignedIn || creationBlocked) {
     return null;
   }
 

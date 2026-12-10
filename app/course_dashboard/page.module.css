@@ -1151,3 +1151,65 @@
     transition: none;
   }
 }
+
+/* Issue #309: archived course, badge-only view. */
+.archivedBanner {
+  margin: 0 0 1.5rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid #d0d5dd;
+  border-radius: 14px;
+  background: #f2f4f7;
+  color: #344054;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.archivedBadgeList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archivedBadgeItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1.1rem;
+  border: 1px solid #e4e7ec;
+  border-radius: 14px;
+  background: var(--checkd-white);
+  text-align: center;
+}
+
+.archivedBadgeImage {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e4e7ec;
+}
+
+.archivedBadgeName {
+  font-family: 'Lato', sans-serif;
+  font-weight: 700;
+  color: #101828;
+}
+
+.archivedBadgeStatus {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #475467;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.archivedBadgeStatus[data-earned='true'] {
+  background: #ecfdf3;
+  color: #067647;
+}

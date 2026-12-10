@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CourseRole } from '@prisma/client';
 import { currentUser } from '@clerk/nextjs/server';
 import { fetchAccessibleCourseMemberDetail, fetchUserByEmail } from '@/app/api/courses/lib/course-queries';
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import prisma from '@/lib/prisma';
 import { normalizeEmail } from '@/lib/text/email';
@@ -324,6 +325,10 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ cou
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    // Issue #309: archived courses are read-only.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     // Only the course creator (instructor) may remove students.
     const course = await prisma.course.findFirst({

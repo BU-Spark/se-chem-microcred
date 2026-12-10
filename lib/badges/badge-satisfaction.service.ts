@@ -144,14 +144,15 @@ export async function reconcileSatisfiedBadges(
   return result;
 }
 
-// Every course holding a copy of any of these badge families. Used after a
-// SATISFIES edge changes, since one template edit can affect many courses.
+// Every active course holding a copy of any of these badge families. Used after
+// a SATISFIES edge changes, since one template edit can affect many courses.
+// Archived courses are skipped (issue #309): their students' badges stay as they were.
 export async function findCoursesWithFamilies(db: Db, rootIds: string[]) {
   if (rootIds.length === 0) return [];
   const placements = await db.badgeRequirement.findMany({
     where: {
       badge: { OR: [{ id: { in: rootIds } }, { sourceBadgeId: { in: rootIds } }] },
-      lesson: { isNot: null },
+      lesson: { is: { course: { archivedAt: null } } },
     },
     select: { lesson: { select: { courseId: true } } },
   });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CourseRole, EnrollmentStatus } from '@prisma/client';
 
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import prisma from '@/lib/prisma';
 
@@ -51,6 +52,11 @@ export async function PATCH(_req: NextRequest, context: RouteContext) {
     const { courseId, enrollmentId } = await context.params;
     const result = await loadPendingChecker(courseId, enrollmentId);
     if ('error' in result) return result.error;
+
+    // Issue #309: no new staff in an archived course. Declining (DELETE) stays
+    // allowed so leftover requests can be cleared.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
 
     const enrollment = await prisma.enrollment.update({
       where: { id: result.enrollmentId },

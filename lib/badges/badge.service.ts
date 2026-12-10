@@ -665,6 +665,13 @@ interface PatchBadgeArgs {
   satisfiesBadgeIds?: string[];
 }
 
+// Issue #309: a badge copy used by an archived course is frozen. Family sync
+// (name, policy, rubric, lesson content) skips it so the archived course keeps
+// exactly what its students saw.
+const FROZEN_COPY = {
+  requirements: { some: { lesson: { is: { course: { archivedAt: { not: null } } } } } },
+} satisfies Prisma.BadgeWhereInput;
+
 export async function executeBadgePatchTx(args: PatchBadgeArgs) {
   const {
     editorId,
@@ -715,7 +722,7 @@ export async function executeBadgePatchTx(args: PatchBadgeArgs) {
 
       const familyRootId = badge.sourceBadgeId ?? badge.id;
       await tx.badge.updateMany({
-        where: { OR: [{ id: familyRootId }, { sourceBadgeId: familyRootId }], NOT: { id: badge.id } },
+        where: { OR: [{ id: familyRootId }, { sourceBadgeId: familyRootId }], NOT: [{ id: badge.id }, FROZEN_COPY] },
         data: {
           name: badgeName,
           description: badgeDescription,
@@ -754,7 +761,7 @@ export async function executeBadgePatchTx(args: PatchBadgeArgs) {
       }
 
       const otherFamilyBadges = await tx.badge.findMany({
-        where: { OR: [{ id: familyRootId }, { sourceBadgeId: familyRootId }], NOT: { id: badge.id } },
+        where: { OR: [{ id: familyRootId }, { sourceBadgeId: familyRootId }], NOT: [{ id: badge.id }, FROZEN_COPY] },
         select: { id: true },
       });
 

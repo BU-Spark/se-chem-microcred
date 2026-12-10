@@ -188,6 +188,7 @@ describe('Courses Page', () => {
           ok: true,
           json: async () => ({
             user: { name: 'Student Demo', email: 'student@example.edu' },
+            canCreateCourse: true,
             created: {
               count: 2,
               courses: [
@@ -416,6 +417,7 @@ describe('Courses Page', () => {
           ok: true,
           json: async () => ({
             user: { name: 'Student Demo', email: 'student@example.edu' },
+            canCreateCourse: true,
             created: { count: 0, courses: [] },
             enrolled: { count: 0, enrollments: [] },
             checker: { count: 0, enrollments: [] },
@@ -557,6 +559,146 @@ describe('Courses Page', () => {
     expect(mockFetch).toHaveBeenCalledWith('/api/courses/mine', {
       headers: { Accept: 'application/json' },
       credentials: 'include',
+    });
+  });
+  it('hides create and duplicate controls when the account is not a course creator', async () => {
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+      const response = await base(input, init);
+      if (String(input) !== '/api/courses/mine') return response;
+      const body = await response.json();
+      return { ok: true, json: async () => ({ ...body, canCreateCourse: false }) };
+    });
+    renderCourses();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Instructor/ }));
+    expect(await screen.findByText('Created Course 1')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create course' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Duplicate' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Created Course 1' }));
+    const menu = screen.getByRole('menu', { name: 'Actions for Created Course 1' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual(['Edit', 'Archive', 'Delete']);
+  });
+
+  describe('archived courses (issue #309)', () => {
+    const ARCHIVED_AT = '2026-12-01T12:00:00.000Z';
+
+    // Wrap the default fetch mock: archive some courses in /api/courses/mine and
+    // answer the archive/delete endpoints.
+    function withArchivedCourses(handlers: Record<string, () => unknown> = {}) {
+      const base = mockFetch.getMockImplementation()!;
+      mockFetch.mockImplementation(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const key = `${init?.method ?? 'GET'} ${url}`;
+        if (handlers[key]) return handlers[key]();
+        const response = await base(input, init);
+        if (url !== '/api/courses/mine') return response;
+        const body = await response.json();
+        body.created.courses[1].archivedAt = ARCHIVED_AT;
+        body.enrolled.enrollments[1].course.archivedAt = ARCHIVED_AT;
+        return { ok: true, json: async () => body };
+      });
+    }
+
+    it('moves archived courses out of the role tabs into a greyed Archived tab', async () => {
+      withArchivedCourses();
+      renderCourses();
+
+      expect(await screen.findByText('General Chemistry')).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+          'Student1',
+          'Checker1',
+          'Instructor1',
+          'Archived2',
+        ])
+      );
+      expect(screen.queryByText('Organic Chemistry')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: /Instructor/ }));
+      expect(screen.getByText('Created Course 1')).toBeInTheDocument();
+      expect(screen.queryByText('Created Course 2')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: /Archived/ }));
+      expect(screen.getByRole('heading', { name: 'Archived courses' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Open Created Course 2 (archived)' })).toHaveAttribute(
+        'href',
+        '/courses/created-course-2'
+      );
+      expect(screen.getByRole('link', { name: 'Open Organic Chemistry (archived)' })).toHaveAttribute(
+        'href',
+        '/course_dashboard?courseId=course-2'
+      );
+      expect(screen.getAllByText('Archived Dec 2026')).toHaveLength(2);
+      expect(screen.queryByRole('button', { name: 'Join course' })).not.toBeInTheDocument();
+    });
+
+    it('hides the Archived tab when nothing is archived', async () => {
+      renderCourses();
+
+      expect(await screen.findByText('General Chemistry')).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: /Archived/ })).not.toBeInTheDocument();
+    });
+
+    it('archives a course from its card menu after confirming', async () => {
+      const archive = jest.fn(() => ({ ok: true, status: 200, json: async () => ({ course: {} }) }));
+      withArchivedCourses({ 'POST /api/courses/created-course-1/archive': archive });
+      renderCourses();
+
+      fireEvent.click(screen.getByRole('tab', { name: /Instructor/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Actions for Created Course 1' }));
+      const menu = screen.getByRole('menu', { name: 'Actions for Created Course 1' });
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((item) => item.textContent)
+      ).toEqual(['Edit', 'Duplicate', 'Archive', 'Delete']);
+      fireEvent.click(within(menu).getByRole('menuitem', { name: 'Archive' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Archive Created Course 1?' });
+      expect(dialog).toHaveTextContent('18 students keep their badges');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Archive course' }));
+
+      await waitFor(() => expect(archive).toHaveBeenCalled());
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    });
+
+    it('offers Archive when deleting a course that has student progress', async () => {
+      const del = jest.fn(() => ({ ok: false, status: 409, json: async () => ({ error: 'has_progress' }) }));
+      withArchivedCourses({ 'DELETE /api/courses/created-course-1': del });
+      renderCourses();
+
+      fireEvent.click(screen.getByRole('tab', { name: /Instructor/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Actions for Created Course 1' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+      fireEvent.click(
+        within(screen.getByRole('dialog', { name: 'Delete Created Course 1?' })).getByRole('button', {
+          name: 'Delete course',
+        })
+      );
+
+      expect(await screen.findByRole('dialog', { name: 'Archive course instead?' })).toBeInTheDocument();
+      expect(del).toHaveBeenCalledTimes(1);
+    });
+
+    it('unarchives from an archived card menu without a dialog', async () => {
+      const unarchive = jest.fn(() => ({ ok: true, status: 200, json: async () => ({ course: {} }) }));
+      withArchivedCourses({ 'DELETE /api/courses/created-course-2/archive': unarchive });
+      renderCourses();
+
+      await waitFor(() => expect(screen.getByRole('tab', { name: /Archived/ })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('tab', { name: /Archived/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Actions for Created Course 2' }));
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Unarchive', 'Duplicate']);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Unarchive' }));
+
+      await waitFor(() => expect(unarchive).toHaveBeenCalled());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
   });
 });

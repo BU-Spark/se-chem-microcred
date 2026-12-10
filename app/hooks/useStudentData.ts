@@ -33,6 +33,8 @@ export interface StudentData {
     section: string | null;
     title: string;
     description: string | null;
+    // Issue #309: set when the course is archived.
+    archivedAt?: string | null;
     contacts: Array<{
       id: string;
       type: string;

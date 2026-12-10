@@ -86,6 +86,20 @@ describe('POST /api/courses/[courseId]/duplicate', () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: 'creator-1' });
   });
 
+  it('refuses to duplicate for an email not on COURSE_CREATOR_EMAILS', async () => {
+    const original = process.env.COURSE_CREATOR_EMAILS;
+    process.env.COURSE_CREATOR_EMAILS = 'someone-else@example.edu';
+    try {
+      const response = await duplicateCourse();
+
+      expect(response?.status).toBe(403);
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    } finally {
+      if (original === undefined) delete process.env.COURSE_CREATOR_EMAILS;
+      else process.env.COURSE_CREATOR_EMAILS = original;
+    }
+  });
+
   it('does not copy checker contacts or the section count into the duplicated course', async () => {
     const tx = {
       course: {

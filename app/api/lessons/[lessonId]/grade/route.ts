@@ -6,6 +6,7 @@ import { computeLessonGrade } from '../../../../../lib/lessonGrading';
 import { syncLessonBadgesForStudent } from '../../../../../lib/badgeProgress';
 import { findLessonPrerequisiteLock, prerequisiteLockResponseBody } from '@/lib/badges/badge-relations.service';
 import { isLessonClosed } from '../../../../../lib/badgeAvailability';
+import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 
 type RouteContext = {
   params: Promise<{
@@ -47,6 +48,7 @@ export async function POST(_request: Request, context: RouteContext) {
           select: { id: true },
         },
         badgeRequirements: { select: { badge: { select: { closesOn: true, neverCloses: true } } } },
+        course: { select: { archivedAt: true } },
       },
     }),
     computeLessonGrade(prisma, { lessonId, userId: user.id }),
@@ -54,6 +56,11 @@ export async function POST(_request: Request, context: RouteContext) {
 
   if (!lesson) {
     return NextResponse.json({ error: 'Lesson not found.' }, { status: 404 });
+  }
+
+  // Issue #309: archived courses are read-only.
+  if (lesson.course?.archivedAt) {
+    return courseArchivedResponse();
   }
 
   if (

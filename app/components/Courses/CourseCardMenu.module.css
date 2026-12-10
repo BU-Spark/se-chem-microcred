@@ -1,0 +1,92 @@
+/* Issue #309: course card "⋮" menu, pinned over the card's top-left corner. */
+.root {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  z-index: 3;
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(208, 216, 226, 0.9);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #344054;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.trigger:hover {
+  background: var(--checkd-white);
+}
+
+.trigger:focus-visible {
+  outline: 3px solid rgb(var(--checkd-blue-rgb) / 0.32);
+  outline-offset: 2px;
+}
+
+.trigger svg {
+  width: 18px;
+  height: 18px;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem;
+  background: var(--checkd-white);
+  border: 1px solid rgba(208, 216, 226, 0.9);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #344054;
+  font-family: 'Lato', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  background: #f2f5f9;
+  outline: none;
+}
+
+.item:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.item svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+.itemDanger {
+  color: #b42318;
+}
+
+.itemDanger:hover:not(:disabled),
+.itemDanger:focus-visible {
+  background: #fef3f2;
+}

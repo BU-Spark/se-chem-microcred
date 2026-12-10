@@ -58,6 +58,38 @@ function latestAttemptSelect() {
   };
 }
 
+type RubricGoal = {
+  id: string;
+  name: string;
+  subgoals: Array<{
+    id: string;
+    text: string;
+    passThreshold: number;
+    sortOrder: number;
+    tasks: Array<{ id: string; text: string; points: number; sortOrder: number }>;
+  }>;
+};
+
+// Until a student is ready for assessment (still LEARNING), the rubric's wording
+// stays hidden: blank every text field server-side so it can't be read from the
+// response, but keep the shape so the page can draw a placeholder of the right size.
+function rubricForStudent(goal: RubricGoal, status: BadgeStatus) {
+  const isRedacted = status === BadgeStatus.LEARNING;
+  if (!isRedacted) {
+    return { goalId: goal.id, goalName: goal.name, subgoals: goal.subgoals, isRedacted };
+  }
+  return {
+    goalId: goal.id,
+    goalName: '',
+    subgoals: goal.subgoals.map((subgoal) => ({
+      ...subgoal,
+      text: '',
+      tasks: subgoal.tasks.map((task) => ({ ...task, text: '' })),
+    })),
+    isRedacted,
+  };
+}
+
 export async function GET(_request: Request, context: RouteContext) {
   const { badgeId } = await context.params;
 
@@ -154,13 +186,7 @@ export async function GET(_request: Request, context: RouteContext) {
       // Effective cooldown length (days), so the client can render the full window.
       cooldownDays: effectivePolicy.cooldownDays,
     },
-    rubric: studentBadge.badge.rubricGoal
-      ? {
-          goalId: studentBadge.badge.rubricGoal.id,
-          goalName: studentBadge.badge.rubricGoal.name,
-          subgoals: studentBadge.badge.rubricGoal.subgoals,
-        }
-      : null,
+    rubric: studentBadge.badge.rubricGoal ? rubricForStudent(studentBadge.badge.rubricGoal, studentBadge.status) : null,
     latestAttempt: latestAttempt
       ? {
           id: latestAttempt.id,

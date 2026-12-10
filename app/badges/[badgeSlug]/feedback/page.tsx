@@ -95,6 +95,8 @@ type FeedbackDetail = {
         sortOrder: number;
       }>;
     }>;
+    // True while the badge is still LEARNING: the API blanks every rubric text.
+    isRedacted?: boolean;
   } | null;
   latestAttempt: {
     id: string;
@@ -128,6 +130,9 @@ export default function BadgeFeedbackPage() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [feedbackDetail, setFeedbackDetail] = useState<FeedbackDetail | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  // The rubric's position depends on the loaded attempt; hold it back until the
+  // feedback request settles so it doesn't render at the bottom and then jump up.
+  const [isFeedbackSettled, setIsFeedbackSettled] = useState(false);
   const [reviewedStatus, setReviewedStatus] = useState<BadgeRecord['status'] | null>(null);
   const [reviewedCooldownUntil, setReviewedCooldownUntil] = useState<string | null | undefined>(undefined);
   const [reviewRequestState, setReviewRequestState] = useState<'idle' | 'pending' | 'done' | 'error'>('idle');
@@ -181,6 +186,7 @@ export default function BadgeFeedbackPage() {
     if (!badge) {
       setFeedbackDetail(null);
       setFeedbackError(null);
+      setIsFeedbackSettled(false);
       setReviewedStatus(null);
       setReviewedCooldownUntil(undefined);
       setReviewRequestState('idle');
@@ -191,6 +197,7 @@ export default function BadgeFeedbackPage() {
     let isCancelled = false;
     setFeedbackDetail(null);
     setFeedbackError(null);
+    setIsFeedbackSettled(false);
     setReviewedStatus(null);
     setReviewedCooldownUntil(undefined);
     setReviewRequestState('idle');
@@ -213,6 +220,11 @@ export default function BadgeFeedbackPage() {
       .catch((error) => {
         if (!isCancelled) {
           setFeedbackError(error instanceof Error ? error.message : 'Unable to load badge feedback.');
+        }
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsFeedbackSettled(true);
         }
       });
 
@@ -383,6 +395,126 @@ export default function BadgeFeedbackPage() {
   const needsReviewAcknowledgement = displayedStatus === 'IN_REVIEW' && latestAttempt?.passed === false;
   const isConfirmPending = reviewRequestState === 'pending' || finalizeState === 'submitting';
 
+  // The rubric sits last (after review, cooldown, resources) unless the student
+  // has an action to take on it — finalizing a pass or confirming a failed
+  // attempt's feedback — when it moves up under the status card.
+  const showRubricFirst = canFinalize || needsReviewAcknowledgement;
+  const rubricSection = (
+    <div className={styles.section}>
+      <h3>Assessment Rubric</h3>
+      {latestAttempt ? (
+        <div className={styles.assessmentSummary}>
+          <span>Outcome: {latestAttempt.passed ? 'Passed' : 'Needs reassessment'}</span>
+          {latestAttempt.checkerName ? <span>Checker: {latestAttempt.checkerName}</span> : null}
+        </div>
+      ) : null}
+      {rubric?.isRedacted ? (
+        <>
+          <p>The rubric unlocks once you&apos;re ready for assessment. Finish the lesson first.</p>
+          <div className={styles.rubricTable} aria-hidden="true" data-testid="redacted-rubric">
+            <div className={styles.rubricHeader}>
+              <span className={styles.redactedBar} style={{ width: '60%' }} />
+            </div>
+            {rubric.subgoals.map((subgoal) => (
+              <div key={subgoal.id}>
+                <div className={styles.rubricSubHeader}>
+                  <span className={styles.redactedBar} style={{ width: '45%' }} />
+                </div>
+                {subgoal.tasks.map((task, index) => (
+                  <div key={task.id} className={styles.rubricRow}>
+                    <span className={styles.redactedBar} style={{ width: `${70 - (index % 3) * 15}%` }} />
+                    <span className={styles.redactedBar} style={{ width: `${85 - (index % 2) * 20}%` }} />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </>
+      ) : rubric ? (
+        <div className={styles.rubricTable} aria-label="Read-only assessment rubric">
+          <div className={styles.rubricHeader}>
+            <strong>{rubric.goalName}</strong>
+          </div>
+          {rubric.subgoals.map((subgoal) => (
+            <div key={subgoal.id}>
+              <div className={styles.rubricSubHeader}>
+                <strong>{subgoal.text}</strong>
+              </div>
+              {subgoal.tasks.map((task) => {
+                const response = responseByKey.get(`${subgoal.text}::${task.text}`);
+                return (
+                  <div key={task.id} className={styles.rubricRow}>
+                    <strong>{toTitleCase(task.text)}</strong>
+                    <div>
+                      <span className={response?.passed ? styles.rubricPassed : styles.rubricNeedsWork}>
+                        {response ? (response.passed ? 'Passed' : 'Needs work') : 'Not assessed'}
+                      </span>
+                      <p>{response?.feedback || 'No task feedback recorded.'}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          {latestAttempt?.responses
+            .filter((response) => response.isOverride)
+            .map((response) => (
+              <div key={response.id} className={styles.rubricRow}>
+                <div>
+                  <strong>{response.subgoalText}</strong>
+                  <p>Checker decision</p>
+                </div>
+                <div>
+                  <span className={response.passed ? styles.rubricPassed : styles.rubricNeedsWork}>
+                    {response.passed ? 'Passed' : 'Needs work'}
+                  </span>
+                  <p>{response.feedback || 'No override feedback recorded.'}</p>
+                </div>
+              </div>
+            ))}
+        </div>
+      ) : (
+        <p>No rubric has been recorded for this badge yet.</p>
+      )}
+
+      {needsReviewAcknowledgement || canFinalize ? (
+        <div className={styles.acknowledgeBox}>
+          <label className={styles.acknowledgeLabel}>
+            <input
+              type="checkbox"
+              checked={hasConfirmedReview}
+              onChange={(event) => setHasConfirmedReview(event.target.checked)}
+              disabled={isConfirmPending}
+            />
+            I have reviewed my feedback
+          </label>
+          {canFinalize ? (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={() => {
+                setFinalizeError(null);
+                setIsSurveyOpen(true);
+              }}
+              disabled={!hasConfirmedReview || isConfirmPending}
+            >
+              Finalize badge
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.primaryButton}
+              onClick={handleAcknowledgeReview}
+              disabled={!hasConfirmedReview || isConfirmPending}
+            >
+              {reviewRequestState === 'pending' ? 'Confirming…' : 'Confirm review'}
+            </button>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
     <div className="page">
       <Sidebar navItems={SIDEBAR_NAV} displayName={displayName} onSignOut={handleSignOut} isSigningOut={isSigningOut} />
@@ -429,95 +561,25 @@ export default function BadgeFeedbackPage() {
             ) : null}
           </div>
 
-          <div className={styles.section}>
-            <h3>Assessment Rubric</h3>
-            {latestAttempt ? (
-              <div className={styles.assessmentSummary}>
-                <span>Outcome: {latestAttempt.passed ? 'Passed' : 'Needs reassessment'}</span>
-                {latestAttempt.checkerName ? <span>Checker: {latestAttempt.checkerName}</span> : null}
-              </div>
-            ) : null}
-            {rubric ? (
-              <div className={styles.rubricTable} aria-label="Read-only assessment rubric">
-                <div className={styles.rubricHeader}>
-                  <strong>{rubric.goalName}</strong>
-                </div>
-                {rubric.subgoals.map((subgoal) => (
-                  <div key={subgoal.id}>
-                    <div className={styles.rubricSubHeader}>
-                      <strong>{subgoal.text}</strong>
-                    </div>
-                    {subgoal.tasks.map((task) => {
-                      const response = responseByKey.get(`${subgoal.text}::${task.text}`);
-                      return (
-                        <div key={task.id} className={styles.rubricRow}>
-                          <strong>{toTitleCase(task.text)}</strong>
-                          <div>
-                            <span className={response?.passed ? styles.rubricPassed : styles.rubricNeedsWork}>
-                              {response ? (response.passed ? 'Passed' : 'Needs work') : 'Not assessed'}
-                            </span>
-                            <p>{response?.feedback || 'No task feedback recorded.'}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-                {latestAttempt?.responses
-                  .filter((response) => response.isOverride)
-                  .map((response) => (
-                    <div key={response.id} className={styles.rubricRow}>
-                      <div>
-                        <strong>{response.subgoalText}</strong>
-                        <p>Checker decision</p>
-                      </div>
-                      <div>
-                        <span className={response.passed ? styles.rubricPassed : styles.rubricNeedsWork}>
-                          {response.passed ? 'Passed' : 'Needs work'}
-                        </span>
-                        <p>{response.feedback || 'No override feedback recorded.'}</p>
-                      </div>
-                    </div>
-                  ))}
-              </div>
-            ) : (
-              <p>No rubric has been recorded for this badge yet.</p>
-            )}
+          {isFeedbackSettled && showRubricFirst ? rubricSection : null}
 
-            {needsReviewAcknowledgement || canFinalize ? (
-              <div className={styles.acknowledgeBox}>
-                <label className={styles.acknowledgeLabel}>
-                  <input
-                    type="checkbox"
-                    checked={hasConfirmedReview}
-                    onChange={(event) => setHasConfirmedReview(event.target.checked)}
-                    disabled={isConfirmPending}
-                  />
-                  I have reviewed my feedback
-                </label>
-                {canFinalize ? (
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() => {
-                      setFinalizeError(null);
-                      setIsSurveyOpen(true);
-                    }}
-                    disabled={!hasConfirmedReview || isConfirmPending}
-                  >
-                    Finalize badge
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={handleAcknowledgeReview}
-                    disabled={!hasConfirmedReview || isConfirmPending}
-                  >
-                    {reviewRequestState === 'pending' ? 'Confirming…' : 'Confirm review'}
-                  </button>
-                )}
-              </div>
+          <div className={styles.section}>
+            <h3>Review</h3>
+            <p>{content.lessonSummary}</p>
+            <div className={styles.timeline}>
+              {content.checkpoints.map((checkpoint) => (
+                <div key={checkpoint.title} className={styles.timelineItem}>
+                  <Image src={checkpoint.image} alt={checkpoint.title} width={320} height={180} />
+                  <strong>{checkpoint.title}</strong>
+                  <div>{checkpoint.subtitle}</div>
+                  <div style={{ opacity: 0.75 }}>{checkpoint.duration}</div>
+                </div>
+              ))}
+            </div>
+            {lessonHref ? (
+              <Link href={lessonHref} className={styles.primaryButton}>
+                Review Lesson
+              </Link>
             ) : null}
           </div>
 
@@ -540,26 +602,6 @@ export default function BadgeFeedbackPage() {
               </div>
             </div>
           ) : null}
-
-          <div className={styles.section}>
-            <h3>Review</h3>
-            <p>{content.lessonSummary}</p>
-            <div className={styles.timeline}>
-              {content.checkpoints.map((checkpoint) => (
-                <div key={checkpoint.title} className={styles.timelineItem}>
-                  <Image src={checkpoint.image} alt={checkpoint.title} width={320} height={180} />
-                  <strong>{checkpoint.title}</strong>
-                  <div>{checkpoint.subtitle}</div>
-                  <div style={{ opacity: 0.75 }}>{checkpoint.duration}</div>
-                </div>
-              ))}
-            </div>
-            {lessonHref ? (
-              <Link href={lessonHref} className={styles.primaryButton}>
-                Review Lesson
-              </Link>
-            ) : null}
-          </div>
 
           {resources.length > 0 ? (
             <div className={styles.section}>
@@ -592,6 +634,8 @@ export default function BadgeFeedbackPage() {
               </ul>
             </div>
           ) : null}
+
+          {isFeedbackSettled && !showRubricFirst ? rubricSection : null}
         </div>
       </main>
 

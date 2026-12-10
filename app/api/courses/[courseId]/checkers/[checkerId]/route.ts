@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CourseRole } from '@prisma/client';
+import { assertCourseActive } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import prisma from '@/lib/prisma';
 
@@ -10,6 +11,9 @@ export async function DELETE(_req: NextRequest, context: { params: Promise<{ cou
       return NextResponse.json({ error: 'Course id and checker id are required.' }, { status: 400 });
     const user = await ensureCurrentUser();
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    // Issue #309: archived courses are read-only.
+    const archived = await assertCourseActive(courseId);
+    if (archived) return archived;
     const enrollment = await prisma.enrollment.findFirst({
       where: { courseId, studentId: checkerId, role: CourseRole.CHECKER, course: { createdById: user.id } },
       select: { id: true },
