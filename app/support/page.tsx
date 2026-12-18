@@ -28,7 +28,7 @@ const GUIDE_VIDEOS: GuideVideo[] = [
     audience: 'Students',
     title: 'Getting started as a student',
     description: 'Joining a course, watching lessons and earning badges.',
-    src: null,
+    src: 'https://www.youtube.com/watch?v=1VDy189AlyE',
   },
   {
     audience: 'Checkers',
