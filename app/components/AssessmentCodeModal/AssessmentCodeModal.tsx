@@ -1,10 +1,13 @@
 'use client';
 
 import Image from 'next/image';
+import QRCode from 'qrcode';
 import { useEffect, useMemo, useState } from 'react';
 
 import Modal from '../Modal/Modal';
 import styles from './AssessmentCodeModal.module.css';
+
+const QR_SIZE = 360;
 
 type AssessmentCodeModalProps = {
   badgeId: string;
@@ -35,6 +38,29 @@ export default function AssessmentCodeModal({
     url.searchParams.set('badgeId', badgeId);
     return url.toString();
   }, [badgeId, courseId, studentId]);
+
+  const [qrState, setQrState] = useState<{ url: string; dataUrl: string | null; failed: boolean } | null>(null);
+
+  useEffect(() => {
+    if (!assessmentUrl) return;
+
+    let isCancelled = false;
+    QRCode.toDataURL(assessmentUrl, { width: QR_SIZE, margin: 1, errorCorrectionLevel: 'M' })
+      .then((dataUrl) => {
+        if (!isCancelled) setQrState({ url: assessmentUrl, dataUrl, failed: false });
+      })
+      .catch((error) => {
+        console.error('Failed to draw assessment QR code', error);
+        if (!isCancelled) setQrState({ url: assessmentUrl, dataUrl: null, failed: true });
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [assessmentUrl]);
+
+  // Ignore a result left over from a previous URL while the new one is drawn.
+  const qr = qrState && qrState.url === assessmentUrl ? qrState : null;
 
   useEffect(() => {
     if (!courseId) return;
@@ -74,18 +100,19 @@ export default function AssessmentCodeModal({
         &times;
       </button>
       <h2 className={styles.title}>{badgeName} Skill Check</h2>
-      {assessmentUrl ? (
+      {assessmentUrl && !qr?.failed ? (
         <div className={styles.qrFrame}>
           <div className={styles.qrCanvas}>
-            {/* A browser image request carries the Clerk session required by the QR API. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={`/api/qr?size=360&data=${encodeURIComponent(assessmentUrl)}`}
-              alt={`${badgeName} QR code`}
-              width={360}
-              height={360}
-              className={styles.qrImage}
-            />
+            {qr?.dataUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={qr.dataUrl}
+                alt={`${badgeName} QR code`}
+                width={QR_SIZE}
+                height={QR_SIZE}
+                className={styles.qrImage}
+              />
+            ) : null}
             <div className={styles.qrLogo}>
               <Image
                 src="/assets/badge_wallet/QR/qr_logo.svg"

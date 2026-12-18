@@ -2,7 +2,7 @@
 
 import { BadgeStatus, LessonStatus } from '@prisma/client';
 
-import { syncLessonBadgesForStudent } from '../lib/badgeProgress';
+import { syncBadgeForStudent, syncLessonBadgesForStudent } from '../lib/badgeProgress';
 
 function createTx({
   latestAssessmentPassed,
@@ -92,5 +92,94 @@ describe('syncLessonBadgesForStudent', () => {
 
     expect(result.readyForAssessment).toBe(false);
     expect(tx.studentBadge.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('syncBadgeForStudent', () => {
+  function createClient({
+    status = BadgeStatus.LEARNING,
+    latestAssessmentPassed = null,
+    lessonProgress = [
+      { lessonId: 'lesson-1', status: LessonStatus.COMPLETED, percentComplete: 100, lastGradePassed: true },
+    ],
+    promotedCount = 1,
+  }: {
+    status?: BadgeStatus;
+    latestAssessmentPassed?: boolean | null;
+    lessonProgress?: Array<{
+      lessonId: string;
+      status: LessonStatus;
+      percentComplete: number;
+      lastGradePassed: boolean | null;
+    }>;
+    promotedCount?: number;
+  } = {}) {
+    return {
+      badgeRequirement: { findMany: jest.fn().mockResolvedValue([{ lessonId: 'lesson-1' }]) },
+      studentBadge: {
+        upsert: jest.fn().mockResolvedValue({ id: 'student-badge-1', status, qevPassedAt: null }),
+        updateMany: jest.fn().mockResolvedValue({ count: promotedCount }),
+      },
+      assessmentAttempt: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(latestAssessmentPassed == null ? null : { passed: latestAssessmentPassed }),
+      },
+      lessonProgress: { findMany: jest.fn().mockResolvedValue(lessonProgress) },
+    };
+  }
+
+  it('promotes only the requested badge, guarded on it still being LEARNING', async () => {
+    const client = createClient();
+
+    const result = await syncBadgeForStudent(client as never, { studentId: 'student-1', badgeId: 'badge-1' });
+
+    expect(result.readyForAssessment).toBe(true);
+    expect(client.badgeRequirement.findMany).toHaveBeenCalledWith({
+      where: { badgeId: 'badge-1' },
+      select: { lessonId: true },
+    });
+    expect(client.studentBadge.updateMany).toHaveBeenCalledWith({
+      where: { id: 'student-badge-1', status: BadgeStatus.LEARNING },
+      data: { status: BadgeStatus.READY_FOR_ASSESSMENT, qevPassedAt: expect.any(Date) },
+    });
+  });
+
+  it('reports not ready when a concurrent writer already moved the badge on', async () => {
+    const client = createClient({ promotedCount: 0 });
+
+    const result = await syncBadgeForStudent(client as never, { studentId: 'student-1', badgeId: 'badge-1' });
+
+    expect(result.readyForAssessment).toBe(false);
+  });
+
+  it('leaves a badge that is past LEARNING alone', async () => {
+    const client = createClient({ status: BadgeStatus.READY_FOR_ASSESSMENT });
+
+    await syncBadgeForStudent(client as never, { studentId: 'student-1', badgeId: 'badge-1' });
+
+    expect(client.studentBadge.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not re-promote after a failed assessment', async () => {
+    const client = createClient({ latestAssessmentPassed: false });
+
+    const result = await syncBadgeForStudent(client as never, { studentId: 'student-1', badgeId: 'badge-1' });
+
+    expect(result.readyForAssessment).toBe(false);
+    expect(client.studentBadge.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not promote while a required lesson is unfinished', async () => {
+    const client = createClient({
+      lessonProgress: [
+        { lessonId: 'lesson-1', status: LessonStatus.IN_PROGRESS, percentComplete: 50, lastGradePassed: null },
+      ],
+    });
+
+    const result = await syncBadgeForStudent(client as never, { studentId: 'student-1', badgeId: 'badge-1' });
+
+    expect(result.readyForAssessment).toBe(false);
+    expect(client.studentBadge.updateMany).not.toHaveBeenCalled();
   });
 });
