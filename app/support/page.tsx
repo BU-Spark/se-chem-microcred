@@ -16,19 +16,21 @@ import {
   courseCreationRequestMessage,
 } from '@/lib/support/ticketRules';
 import shellStyles from '../page.module.css';
+import GuideVideo from './GuideVideo';
 import styles from './page.module.css';
 
 type Submitted = { ticketId: string; confirmationEmailSent: boolean };
 
-type GuideVideo = { audience: string; title: string; description: string; src: string | null };
+type GuideEntry = { audience: string; title: string; description: string; src: string | null };
 
-// Set src to the video file's URL once each guide is recorded; until then the card shows a placeholder.
-const GUIDE_VIDEOS: GuideVideo[] = [
+// Set src to the guide's YouTube link or video file URL once it is recorded. A guide
+// without one is left off the page, and the whole section hides if none have one.
+const GUIDE_VIDEOS: GuideEntry[] = [
   {
     audience: 'Students',
     title: 'Getting started as a student',
     description: 'Joining a course, watching lessons and earning badges.',
-    src: null,
+    src: 'https://www.youtube.com/watch?v=1VDy189AlyE',
   },
   {
     audience: 'Checkers',
@@ -43,6 +45,8 @@ const GUIDE_VIDEOS: GuideVideo[] = [
     src: null,
   },
 ];
+
+const PUBLISHED_GUIDES = GUIDE_VIDEOS.filter((video): video is GuideEntry & { src: string } => Boolean(video.src));
 
 // Checked here for a fast answer; the server checks again (and sniffs the bytes).
 function fileProblem(files: File[]) {
@@ -277,31 +281,26 @@ export default function SupportPage() {
           </form>
         )}
 
-        <aside className={styles.guides} aria-labelledby="support-guides-heading">
-          <h2 id="support-guides-heading" className={styles.guidesTitle}>
-            Video guides
-          </h2>
-          <p className={styles.hint}>Short walkthroughs of how to use Checkd.</p>
-          <ul className={styles.guideList}>
-            {GUIDE_VIDEOS.map((video) => (
-              <li key={video.audience} className={styles.guideCard}>
-                {video.src ? (
-                  <video className={styles.guideMedia} src={video.src} controls preload="metadata" />
-                ) : (
-                  <div className={`${styles.guideMedia} ${styles.guidePlaceholder}`} aria-hidden="true">
-                    <span className={styles.playIcon} />
-                    <span className={styles.comingSoon}>Coming soon</span>
+        {PUBLISHED_GUIDES.length > 0 ? (
+          <aside className={styles.guides} aria-labelledby="support-guides-heading">
+            <h2 id="support-guides-heading" className={styles.guidesTitle}>
+              Video guides
+            </h2>
+            <p className={styles.hint}>Short walkthroughs of how to use Checkd.</p>
+            <ul className={styles.guideList}>
+              {PUBLISHED_GUIDES.map((video) => (
+                <li key={video.audience} className={styles.guideCard}>
+                  <GuideVideo className={styles.guideMedia} src={video.src} title={video.title} />
+                  <div className={styles.guideBody}>
+                    <span className={styles.guideAudience}>For {video.audience.toLowerCase()}</span>
+                    <h3 className={styles.guideTitle}>{video.title}</h3>
+                    <p className={styles.guideDescription}>{video.description}</p>
                   </div>
-                )}
-                <div className={styles.guideBody}>
-                  <span className={styles.guideAudience}>For {video.audience.toLowerCase()}</span>
-                  <h3 className={styles.guideTitle}>{video.title}</h3>
-                  <p className={styles.guideDescription}>{video.description}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </aside>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        ) : null}
       </div>
     </PageShell>
   );

@@ -6,6 +6,7 @@ import {
 } from '@/app/api/courses/lib/course-queries';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
 import { canCreateCourse } from '@/lib/courses/courseCreators';
+import { areFeedbackRemindersAvailable } from '@/lib/reminders/availability';
 
 /**
  * Consolidated endpoint that returns the signed-in user's created, enrolled, and
@@ -38,6 +39,8 @@ export async function GET() {
         user,
         // Lets the client hide the create/duplicate controls; the API enforces it either way.
         canCreateCourse: canCreateCourse(user.email),
+        // Hides the reminder settings when the scheduler that sends them isn't set up.
+        feedbackRemindersAvailable: areFeedbackRemindersAvailable(),
         created: {
           count: createdCourses.length,
           courses: createdCourses,

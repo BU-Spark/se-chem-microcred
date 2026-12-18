@@ -4,7 +4,7 @@ import { BadgeStatus } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
-import { syncLessonBadgesForStudent } from '@/lib/badgeProgress';
+import { syncBadgeForStudent } from '@/lib/badgeProgress';
 import { isCoolingDown } from '@/lib/badgeState';
 import { getPublicOrigin } from '@/lib/requestOrigin';
 import prisma from '../../../lib/prisma';
@@ -137,17 +137,7 @@ async function authorizeStudentBadge(payload: StudentBadgePayload) {
           },
         },
       },
-      select: {
-        id: true,
-        lessons: {
-          where: {
-            badgeRequirements: {
-              some: { badgeId: payload.badgeId },
-            },
-          },
-          select: { id: true },
-        },
-      },
+      select: { id: true },
     });
 
     if (!courseBadge) {
@@ -157,13 +147,7 @@ async function authorizeStudentBadge(payload: StudentBadgePayload) {
       );
     }
 
-    if (courseBadge.lessons.length > 0) {
-      await prisma.$transaction(async (tx) => {
-        for (const lesson of courseBadge.lessons) {
-          await syncLessonBadgesForStudent(tx, { studentId: payload.studentId, lessonId: lesson.id });
-        }
-      });
-    }
+    await syncBadgeForStudent(prisma, { studentId: payload.studentId, badgeId: payload.badgeId });
   }
 
   const ownsBadge = await prisma.studentBadge.findUnique({

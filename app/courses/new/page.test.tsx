@@ -1,6 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import type { ImgHTMLAttributes } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { SWRConfig } from 'swr';
 
@@ -14,6 +14,8 @@ const mockUseAuth = jest.fn();
 const mockUseStudentData = jest.fn();
 const mockFetch = jest.fn();
 let mockCanCreateCourse = true;
+let mockRemindersAvailable = false;
+let mockCoursesMineRequests = 0;
 
 // The app shell (sidebar) fetches ambient per-user data on every page. Answer
 // those here so they never consume this suite's queued page responses.
@@ -21,9 +23,13 @@ function withShellFetch(pageFetch: jest.Mock) {
   return ((url: RequestInfo | URL, init?: RequestInit) => {
     const href = String(url);
     if (href === '/api/courses/mine') {
+      mockCoursesMineRequests += 1;
       return Promise.resolve({
         ok: true,
-        json: async () => ({ canCreateCourse: mockCanCreateCourse }),
+        json: async () => ({
+          canCreateCourse: mockCanCreateCourse,
+          feedbackRemindersAvailable: mockRemindersAvailable,
+        }),
       });
     }
     if (href.includes('/api/messages/unread')) {
@@ -85,6 +91,7 @@ describe('Course new page edit mode', () => {
     jest.clearAllMocks();
     mockSearchParams = new URLSearchParams('courseId=course-1');
     mockCanCreateCourse = true;
+    mockRemindersAvailable = false;
     mockUsePathname.mockReturnValue('/courses/new');
     mockUseUser.mockReturnValue(createClerkState());
     mockUseAuth.mockReturnValue(createAuthState());
@@ -101,6 +108,8 @@ describe('Course new page edit mode', () => {
     global.fetch = withShellFetch(mockFetch);
   });
 
+  // Reminders are unavailable by default here, so this also proves a hidden reminder
+  // setting is still saved back unchanged rather than switched off.
   it('preloads existing course data and submits the course id on save', async () => {
     mockFetch
       .mockResolvedValueOnce({
@@ -612,6 +621,57 @@ describe('Course new page edit mode', () => {
 
     expect(screen.getByText('Allow checkers to view other sections?')).toBeInTheDocument();
   });
+
+  function courseWithReminders() {
+    return {
+      ok: true,
+      json: async () => ({
+        course: {
+          id: 'course-1',
+          title: 'Chemistry 101',
+          sectionCount: 1,
+          settings: { feedbackRemindersEnabled: true, feedbackReminderIntervalDays: 7 },
+          contacts: [],
+          enrollments: [],
+        },
+      }),
+    };
+  }
+
+  it('hides the reminder settings when reminders cannot be sent', async () => {
+    mockCoursesMineRequests = 0;
+    mockFetch.mockResolvedValueOnce(courseWithReminders());
+
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <CourseNewPage />
+      </SWRConfig>
+    );
+
+    expect(await screen.findByText('Chemistry 101')).toBeInTheDocument();
+    // Let the /api/courses/mine answer land, so this checks the state after it, not before.
+    await waitFor(() => expect(mockCoursesMineRequests).toBeGreaterThan(0));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText('Student Reminders')).not.toBeInTheDocument();
+    expect(screen.queryByText('Automated feedback-review reminders')).not.toBeInTheDocument();
+  });
+
+  it('shows the reminder settings once the server says reminders can be sent', async () => {
+    mockRemindersAvailable = true;
+    mockFetch.mockResolvedValueOnce(courseWithReminders());
+
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <CourseNewPage />
+      </SWRConfig>
+    );
+
+    expect(await screen.findByText('Student Reminders')).toBeInTheDocument();
+    expect(screen.getByText('Automated feedback-review reminders')).toBeInTheDocument();
+    expect(screen.getByText('On, every 7 days')).toBeInTheDocument();
+  });
 });
 
 // #205: the same email in both rosters blocks submission, and before this there was
@@ -664,6 +724,7 @@ describe('Course new page roster row removal', () => {
     jest.clearAllMocks();
     mockSearchParams = new URLSearchParams('courseId=course-1');
     mockCanCreateCourse = true;
+    mockRemindersAvailable = false;
     mockUsePathname.mockReturnValue('/courses/new');
     mockUseUser.mockReturnValue(createClerkState());
     mockUseAuth.mockReturnValue(createAuthState());

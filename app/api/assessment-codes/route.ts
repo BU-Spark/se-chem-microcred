@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { courseArchivedResponse } from '@/app/api/courses/lib/course-archive';
 import { ensureCurrentUser } from '@/app/api/courses/lib/ensure-user';
-import { syncLessonBadgesForStudent } from '@/lib/badgeProgress';
+import { syncBadgeForStudent } from '@/lib/badgeProgress';
 import { isCoolingDown } from '@/lib/badgeState';
 import { isBadgeClosed } from '@/lib/badgeAvailability';
 import prisma from '@/lib/prisma';
@@ -99,14 +99,6 @@ export async function POST(req: NextRequest) {
       select: {
         id: true,
         archivedAt: true,
-        lessons: {
-          where: {
-            badgeRequirements: {
-              some: { badgeId },
-            },
-          },
-          select: { id: true },
-        },
       },
     });
 
@@ -117,18 +109,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Issue #309: no new assessments in an archived course.
     if (courseBadge.archivedAt) {
       return courseArchivedResponse();
     }
 
-    if (courseBadge.lessons.length > 0) {
-      await prisma.$transaction(async (tx) => {
-        for (const lesson of courseBadge.lessons) {
-          await syncLessonBadgesForStudent(tx, { studentId: student.id, lessonId: lesson.id });
-        }
-      });
-    }
+    await syncBadgeForStudent(prisma, { studentId: student.id, badgeId });
 
     const studentBadge = await prisma.studentBadge.findUnique({
       where: {

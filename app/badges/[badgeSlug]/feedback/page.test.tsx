@@ -9,6 +9,9 @@ const mockReplace = jest.fn();
 const mockUsePathname = jest.fn(() => '/badges/learning-badge/feedback');
 const mockSearchParams = jest.fn(() => new URLSearchParams('courseId=course-1'));
 
+// jsdom has no TextEncoder, which the real encoder needs; the modal's own tests cover the QR.
+jest.mock('qrcode', () => ({ toDataURL: jest.fn().mockResolvedValue('data:image/png;base64,UVI=') }));
+
 jest.mock('next/navigation', () => ({
   useParams: () => ({ badgeSlug: 'learning-badge' }),
   useRouter: () => ({ back: mockBack, push: mockPush, replace: mockReplace }),

@@ -31,7 +31,11 @@ async function isBadgeReadyForAssessment(tx: BadgeProgressClient, studentId: str
   return evaluateBadgeReadiness(requirementLessonIds, lessonProgresses).ready;
 }
 
-async function latestAssessmentFailed(tx: BadgeProgressClient, studentId: string, badgeId: string) {
+async function latestAssessmentFailed(
+  tx: Pick<BadgeProgressClient, 'assessmentAttempt'>,
+  studentId: string,
+  badgeId: string
+) {
   const latestAttempt = await tx.assessmentAttempt.findFirst({
     where: { studentId, badgeId },
     orderBy: [{ completedAt: 'desc' }, { createdAt: 'desc' }],
@@ -117,4 +121,57 @@ export async function syncLessonBadgesForStudent(
   }
 
   return { readyForAssessment };
+}
+
+type SyncBadgeClient = Pick<
+  Prisma.TransactionClient,
+  'badgeRequirement' | 'studentBadge' | 'assessmentAttempt' | 'lessonProgress'
+>;
+
+/**
+ * Same rule as syncLessonBadgesForStudent, for one badge. The assessment code and
+ * QR routes only care whether *this* badge is ready, so they use this instead of
+ * re-syncing every badge on every lesson the badge touches.
+ *
+ * It needs no transaction: the four reads are independent and run in parallel,
+ * and the promotion is a guarded updateMany (status must still be LEARNING), so a
+ * concurrent writer that already moved the badge on is never overwritten.
+ */
+export async function syncBadgeForStudent(
+  client: SyncBadgeClient,
+  { studentId, badgeId }: { studentId: string; badgeId: string }
+): Promise<SyncLessonBadgesResult> {
+  const [studentBadge, requirements, failedLast, lessonProgresses] = await Promise.all([
+    client.studentBadge.upsert({
+      where: { studentId_badgeId: { studentId, badgeId } },
+      create: { studentId, badgeId, status: BadgeStatus.LEARNING },
+      update: {},
+      select: { id: true, status: true, qevPassedAt: true },
+    }),
+    client.badgeRequirement.findMany({ where: { badgeId }, select: { lessonId: true } }),
+    latestAssessmentFailed(client, studentId, badgeId),
+    client.lessonProgress.findMany({
+      where: { studentId, lesson: { badgeRequirements: { some: { badgeId } } } },
+      select: { lessonId: true, status: true, percentComplete: true, lastGradePassed: true },
+    }),
+  ]);
+
+  if (studentBadge.status !== BadgeStatus.LEARNING || failedLast) {
+    return { readyForAssessment: false };
+  }
+
+  const requirementLessonIds = uniqueLessonIds(requirements.map((requirement) => requirement.lessonId));
+  if (!evaluateBadgeReadiness(requirementLessonIds, lessonProgresses).ready) {
+    return { readyForAssessment: false };
+  }
+
+  const promoted = await client.studentBadge.updateMany({
+    where: { id: studentBadge.id, status: BadgeStatus.LEARNING },
+    data: {
+      status: BadgeStatus.READY_FOR_ASSESSMENT,
+      qevPassedAt: studentBadge.qevPassedAt ?? new Date(),
+    },
+  });
+
+  return { readyForAssessment: promoted.count > 0 };
 }

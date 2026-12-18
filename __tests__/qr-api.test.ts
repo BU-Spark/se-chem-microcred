@@ -3,7 +3,7 @@
 
 import { GET, HEAD } from '../app/api/qr/route';
 import { ensureCurrentUser } from '../app/api/courses/lib/ensure-user';
-import { syncLessonBadgesForStudent } from '../lib/badgeProgress';
+import { syncBadgeForStudent } from '../lib/badgeProgress';
 import prisma from '../lib/prisma';
 import QRCode from 'qrcode';
 
@@ -12,7 +12,7 @@ jest.mock('../app/api/courses/lib/ensure-user', () => ({
 }));
 
 jest.mock('../lib/badgeProgress', () => ({
-  syncLessonBadgesForStudent: jest.fn(),
+  syncBadgeForStudent: jest.fn(),
 }));
 
 jest.mock('qrcode', () => {
@@ -65,9 +65,7 @@ function clearPublicEnv() {
 }
 
 const mockEnsureCurrentUser = ensureCurrentUser as jest.MockedFunction<typeof ensureCurrentUser>;
-const mockSyncLessonBadgesForStudent = syncLessonBadgesForStudent as jest.MockedFunction<
-  typeof syncLessonBadgesForStudent
->;
+const mockSyncBadgeForStudent = syncBadgeForStudent as jest.MockedFunction<typeof syncBadgeForStudent>;
 const mockPrisma = prisma as unknown as {
   $transaction: jest.Mock;
   studentBadge: { findUnique: jest.Mock };
@@ -93,9 +91,9 @@ describe('QR API', () => {
       lastName: null,
       avatar: null,
     });
-    mockSyncLessonBadgesForStudent.mockResolvedValue({ readyForAssessment: false });
+    mockSyncBadgeForStudent.mockResolvedValue({ readyForAssessment: false });
     mockPrisma.studentBadge.findUnique.mockResolvedValue({ id: 'student-badge-1', status: 'READY_FOR_ASSESSMENT' });
-    mockPrisma.course.findFirst.mockResolvedValue({ id: 'course-1', lessons: [{ id: 'lesson-1' }] });
+    mockPrisma.course.findFirst.mockResolvedValue({ id: 'course-1' });
   });
 
   afterEach(() => {
@@ -124,10 +122,9 @@ describe('QR API', () => {
         }),
       })
     );
-    expect(mockSyncLessonBadgesForStudent).toHaveBeenCalledWith(expect.anything(), {
-      studentId,
-      lessonId: 'lesson-1',
-    });
+    expect(mockSyncBadgeForStudent).toHaveBeenCalledTimes(1);
+    expect(mockSyncBadgeForStudent).toHaveBeenCalledWith(expect.anything(), { studentId, badgeId });
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('allows public assessment URLs when the server receives an internal proxy host', async () => {

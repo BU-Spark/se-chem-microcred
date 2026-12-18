@@ -4,7 +4,7 @@
 import { POST } from '../app/api/assessment-codes/route';
 import { GET } from '../app/qr/assessment-code/route';
 import { ensureCurrentUser } from '../app/api/courses/lib/ensure-user';
-import { syncLessonBadgesForStudent } from '../lib/badgeProgress';
+import { syncBadgeForStudent } from '../lib/badgeProgress';
 import prisma from '../lib/prisma';
 
 jest.mock('../app/api/courses/lib/ensure-user', () => ({
@@ -12,7 +12,7 @@ jest.mock('../app/api/courses/lib/ensure-user', () => ({
 }));
 
 jest.mock('../lib/badgeProgress', () => ({
-  syncLessonBadgesForStudent: jest.fn(),
+  syncBadgeForStudent: jest.fn(),
 }));
 
 jest.mock('../lib/prisma', () => {
@@ -33,9 +33,7 @@ jest.mock('../lib/prisma', () => {
 });
 
 const mockEnsureCurrentUser = ensureCurrentUser as jest.MockedFunction<typeof ensureCurrentUser>;
-const mockSyncLessonBadgesForStudent = syncLessonBadgesForStudent as jest.MockedFunction<
-  typeof syncLessonBadgesForStudent
->;
+const mockSyncBadgeForStudent = syncBadgeForStudent as jest.MockedFunction<typeof syncBadgeForStudent>;
 const mockPrisma = prisma as unknown as {
   $transaction: jest.Mock;
   studentBadge: { findUnique: jest.Mock };
@@ -93,9 +91,9 @@ describe('Assessment access codes', () => {
       lastName: null,
       avatar: null,
     });
-    mockSyncLessonBadgesForStudent.mockResolvedValue({ readyForAssessment: false });
+    mockSyncBadgeForStudent.mockResolvedValue({ readyForAssessment: false });
     mockPrisma.studentBadge.findUnique.mockResolvedValue({ status: 'READY_FOR_ASSESSMENT' });
-    mockPrisma.course.findFirst.mockResolvedValue({ id: 'course-1', lessons: [{ id: 'lesson-1' }] });
+    mockPrisma.course.findFirst.mockResolvedValue({ id: 'course-1' });
     mockPrisma.assessmentAccessCode.findFirst.mockResolvedValue(null);
     mockPrisma.assessmentAccessCode.deleteMany.mockResolvedValue({ count: 0 });
     mockPrisma.assessmentAccessCode.create.mockImplementation(({ data }) =>
@@ -129,9 +127,9 @@ describe('Assessment access codes', () => {
         }),
       })
     );
-    expect(mockSyncLessonBadgesForStudent).toHaveBeenCalledWith(expect.anything(), {
+    expect(mockSyncBadgeForStudent).toHaveBeenCalledWith(expect.anything(), {
       studentId: 'student-1',
-      lessonId: 'lesson-1',
+      badgeId: 'badge-1',
     });
   });
 
@@ -173,25 +171,28 @@ describe('Assessment access codes', () => {
     expect(mockPrisma.assessmentAccessCode.create).not.toHaveBeenCalled();
   });
 
-  it('syncs lesson badge progress before deciding readiness', async () => {
-    mockPrisma.course.findFirst.mockResolvedValue({
-      id: 'course-1',
-      lessons: [{ id: 'lesson-1' }, { id: 'lesson-2' }],
-    });
+  it('syncs only the requested badge, once, before deciding readiness', async () => {
     mockPrisma.studentBadge.findUnique.mockResolvedValue({ status: 'READY_FOR_ASSESSMENT' });
 
     const response = await POST(postRequest({ courseId: 'course-1', badgeId: 'badge-1' }));
 
     expect(response.status).toBe(200);
-    expect(mockSyncLessonBadgesForStudent).toHaveBeenCalledTimes(2);
-    expect(mockSyncLessonBadgesForStudent).toHaveBeenNthCalledWith(1, expect.anything(), {
-      studentId: 'student-1',
-      lessonId: 'lesson-1',
-    });
-    expect(mockSyncLessonBadgesForStudent).toHaveBeenNthCalledWith(2, expect.anything(), {
-      studentId: 'student-1',
-      lessonId: 'lesson-2',
-    });
+    expect(mockSyncBadgeForStudent).toHaveBeenCalledTimes(1);
+    expect(mockSyncBadgeForStudent).toHaveBeenCalledWith(mockPrisma, { studentId: 'student-1', badgeId: 'badge-1' });
+    // No interactive transaction: the single-badge sync is safe without one.
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockSyncBadgeForStudent.mock.invocationCallOrder[0]).toBeLessThan(
+      mockPrisma.studentBadge.findUnique.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('does not sync when the badge is not available in the course', async () => {
+    mockPrisma.course.findFirst.mockResolvedValue(null);
+
+    const response = await POST(postRequest({ courseId: 'course-1', badgeId: 'badge-1' }));
+
+    expect(response.status).toBe(403);
+    expect(mockSyncBadgeForStudent).not.toHaveBeenCalled();
   });
 
   it('redirects a typed code to the existing assessment route', async () => {

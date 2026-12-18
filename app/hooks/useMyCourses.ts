@@ -16,6 +16,8 @@ export interface MyCoursesResponse {
   };
   /** Whether this user may create or duplicate courses (COURSE_CREATOR_EMAILS). */
   canCreateCourse: boolean;
+  /** Whether automated feedback reminders can be sent (the reminder scheduler is set up). */
+  feedbackRemindersAvailable?: boolean;
   created: {
     count: number;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

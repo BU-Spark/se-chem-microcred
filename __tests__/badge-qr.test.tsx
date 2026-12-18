@@ -1,6 +1,17 @@
 import { render, screen, waitFor } from '@testing-library/react';
+import QRCode from 'qrcode';
 
 import AssessmentCodeModal from '@/app/components/AssessmentCodeModal/AssessmentCodeModal';
+
+jest.mock('qrcode', () => ({ toDataURL: jest.fn() }));
+
+const mockToDataURL = QRCode.toDataURL as unknown as jest.Mock;
+const QR_DATA_URL = 'data:image/png;base64,UVI=';
+
+// The URL handed to the in-browser QR encoder for the most recent render.
+function encodedUrl() {
+  return new URL(mockToDataURL.mock.calls[mockToDataURL.mock.calls.length - 1][0] as string);
+}
 
 /**
  * These cases used to drive the QR through the Badge Passport (/badges), which
@@ -12,6 +23,7 @@ import AssessmentCodeModal from '@/app/components/AssessmentCodeModal/Assessment
 describe('Assessment QR scoping', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockToDataURL.mockResolvedValue(QR_DATA_URL);
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ code: 'ABCD-2345', expiresAt: '2026-06-30T12:30:00.000Z' }),
@@ -29,12 +41,14 @@ describe('Assessment QR scoping', () => {
       />
     );
 
-    const qrImage = screen.getByAltText(/Assessment Badge QR code/i) as HTMLImageElement;
-    expect(qrImage.src).toContain('/api/qr?size=360');
-    expect(qrImage.src).toContain(encodeURIComponent('/qr/assessment'));
-    expect(qrImage.src).toContain('courseId%3Dcourse-1');
-    expect(qrImage.src).toContain('studentId%3Dstudent-1');
-    expect(qrImage.src).toContain('badgeId%3Dbadge-assess-1');
+    const qrImage = (await screen.findByAltText(/Assessment Badge QR code/i)) as HTMLImageElement;
+    expect(qrImage.src).toBe(QR_DATA_URL);
+    const url = encodedUrl();
+    expect(url.pathname).toBe('/qr/assessment');
+    expect(url.searchParams.get('courseId')).toBe('course-1');
+    expect(url.searchParams.get('studentId')).toBe('student-1');
+    expect(url.searchParams.get('badgeId')).toBe('badge-assess-1');
+    expect(mockToDataURL).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ width: 360 }));
     expect(await screen.findByText('ABCD-2345')).toBeInTheDocument();
   });
 
@@ -49,9 +63,8 @@ describe('Assessment QR scoping', () => {
       />
     );
 
-    const qrImage = screen.getByAltText(/Assessment Badge QR code/i) as HTMLImageElement;
-    expect(qrImage.src).toContain('courseId%3Dcourse-2');
-    expect(qrImage.src).not.toContain('courseId%3Dcourse-1');
+    await screen.findByAltText(/Assessment Badge QR code/i);
+    expect(encodedUrl().searchParams.get('courseId')).toBe('course-2');
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith('/api/assessment-codes', {
