@@ -336,7 +336,10 @@ export default function CourseNewPage() {
   }, [isLoaded, isSignedIn, isSigningOut, router]);
 
   // Creating needs to be on the course-creator allowlist (the API enforces it too); editing does not.
-  const { data: myCourses } = useMyCourses(isLoaded && Boolean(isSignedIn) && !isEditMode);
+  const { data: myCourses } = useMyCourses(isLoaded && Boolean(isSignedIn));
+  // Hidden until the server confirms reminders can be sent, so an instructor never
+  // switches on reminders that would silently never go out.
+  const remindersAvailable = myCourses?.feedbackRemindersAvailable === true;
   const creationBlocked = !isEditMode && myCourses?.canCreateCourse === false;
 
   useEffect(() => {
@@ -1135,34 +1138,36 @@ export default function CourseNewPage() {
                 </div>
               </section>
 
-              <section className={styles.card}>
-                <h2 className={styles.cardTitle}>Student Reminders</h2>
+              {remindersAvailable ? (
+                <section className={styles.card}>
+                  <h2 className={styles.cardTitle}>Student Reminders</h2>
 
-                <div className={styles.configList}>
-                  <ConfigRow
-                    label="Send automated feedback-review reminders?"
-                    checked={feedbackRemindersEnabled}
-                    onChange={setFeedbackRemindersEnabled}
-                    infoText={REMINDER_INFO_TEXT}
-                  />
-                  {feedbackRemindersEnabled && (
-                    <label className={styles.configLabelWrap}>
-                      <span className={styles.configLabel}>Reminder frequency</span>
-                      <select
-                        className={styles.dropdown}
-                        value={feedbackReminderIntervalDays}
-                        onChange={(e) => setFeedbackReminderIntervalDays(Number(e.target.value))}
-                      >
-                        {REMINDER_INTERVAL_OPTIONS.map((days) => (
-                          <option key={days} value={days}>
-                            {describeReminderInterval(days)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                </div>
-              </section>
+                  <div className={styles.configList}>
+                    <ConfigRow
+                      label="Send automated feedback-review reminders?"
+                      checked={feedbackRemindersEnabled}
+                      onChange={setFeedbackRemindersEnabled}
+                      infoText={REMINDER_INFO_TEXT}
+                    />
+                    {feedbackRemindersEnabled && (
+                      <label className={styles.configLabelWrap}>
+                        <span className={styles.configLabel}>Reminder frequency</span>
+                        <select
+                          className={styles.dropdown}
+                          value={feedbackReminderIntervalDays}
+                          onChange={(e) => setFeedbackReminderIntervalDays(Number(e.target.value))}
+                        >
+                          {REMINDER_INTERVAL_OPTIONS.map((days) => (
+                            <option key={days} value={days}>
+                              {describeReminderInterval(days)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                </section>
+              ) : null}
             </div>
           </>
         )}
@@ -1306,26 +1311,38 @@ export default function CourseNewPage() {
               </div>
             </div>
 
-            <div className={styles.reviewDivider} />
+            {remindersAvailable ? (
+              <>
+                <div className={styles.reviewDivider} />
 
-            <div className={styles.reviewSection}>
-              <div className={styles.reviewHeaderRow}>
-                <h3 className={styles.reviewTitle}>Student Reminders</h3>
-                <button type="button" className={styles.editLink} onClick={() => goToStep(STEP_CHECKER)}>
-                  <span className={styles.editLabel}>Edit</span>
-                  <Image src="/assets/profile/edit.png" alt="Edit" width={18} height={18} className={styles.editIcon} />
-                </button>
-              </div>
+                <div className={styles.reviewSection}>
+                  <div className={styles.reviewHeaderRow}>
+                    <h3 className={styles.reviewTitle}>Student Reminders</h3>
+                    <button type="button" className={styles.editLink} onClick={() => goToStep(STEP_CHECKER)}>
+                      <span className={styles.editLabel}>Edit</span>
+                      <Image
+                        src="/assets/profile/edit.png"
+                        alt="Edit"
+                        width={18}
+                        height={18}
+                        className={styles.editIcon}
+                      />
+                    </button>
+                  </div>
 
-              <div className={styles.reviewConfigList}>
-                <div className={styles.reviewConfigItem}>
-                  <span className={styles.reviewConfigLabel}>Automated feedback-review reminders</span>
-                  <span className={styles.toggleText}>
-                    {feedbackRemindersEnabled ? `On, ${describeReminderInterval(feedbackReminderIntervalDays)}` : 'Off'}
-                  </span>
+                  <div className={styles.reviewConfigList}>
+                    <div className={styles.reviewConfigItem}>
+                      <span className={styles.reviewConfigLabel}>Automated feedback-review reminders</span>
+                      <span className={styles.toggleText}>
+                        {feedbackRemindersEnabled
+                          ? `On, ${describeReminderInterval(feedbackReminderIntervalDays)}`
+                          : 'Off'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              </>
+            ) : null}
           </section>
         )}
 

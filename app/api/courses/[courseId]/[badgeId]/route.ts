@@ -12,6 +12,7 @@ import { deriveBadgeAnalytics, type StoredBadgeStatus } from '@/lib/badgeAnalyti
 import { loadEarnedVia } from '@/lib/badges/badge-relations.service';
 import prisma from '@/lib/prisma';
 import { sharesSectionWith, visibleEnrollmentsFor } from '@/lib/sections';
+import { areFeedbackRemindersAvailable } from '@/lib/reminders/availability';
 
 function normalizeCourseId(courseId?: string | null) {
   const trimmed = courseId?.trim();
@@ -282,6 +283,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ courseI
       {
         viewerRole,
         sectionScoped,
+        feedbackRemindersAvailable: areFeedbackRemindersAvailable(),
         course: {
           ...course,
           enrollments: viewerRole

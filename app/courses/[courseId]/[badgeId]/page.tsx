@@ -134,6 +134,8 @@ type StudentProgressRow = {
 type BadgeDetailResponse = {
   viewerRole: 'STUDENT' | 'INSTRUCTOR' | 'CHECKER' | null;
   sectionScoped?: boolean;
+  // False when the reminder scheduler isn't set up; the status is hidden then.
+  feedbackRemindersAvailable?: boolean;
   badge: BadgeDetail | null;
   course: CourseDetail;
   summary: ProgressSummary;
@@ -517,7 +519,8 @@ export default function CourseBadgeProgress() {
                                         ) : null}
                                         {'group' in item &&
                                         item.group === 'NEEDS_FEEDBACK_REVIEW' &&
-                                        isInstructorFlag ? (
+                                        isInstructorFlag &&
+                                        data?.feedbackRemindersAvailable === true ? (
                                           <span
                                             className={styles.reminderStatus}
                                             title="Change this in the course settings."
